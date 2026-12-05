@@ -5,11 +5,16 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       # Keep the check job active while the repository is docs-only.
       - uses: oven-sh/setup-bun@v2
         if: hashFiles('package.json') != '' && hashFiles('bun.lock', 'bun.lockb') != ''
