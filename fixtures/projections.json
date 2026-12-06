@@ -1,0 +1,7 @@
+{
+  "now": "2026-12-05T18:00:00Z",
+  "wave": {"now": ["0", "1"], "next": ["2"], "later": ["3", "4"]},
+  "queueItems": ["1"],
+  "staleItems": ["0", "2"],
+  "risk": {"title": "radiant v1.0", "targetDate": "2026-12-11T00:00:00Z", "projectStatus": "AT_RISK"}
+}

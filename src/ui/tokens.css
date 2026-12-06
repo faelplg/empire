@@ -1,0 +1,94 @@
+/* Empire design tokens.
+   Source: faelplg/design-systems, fael-tech-design-system/brand/tokens.css
+   at commit 669c64f138bcc929f54e81b6da937efd8ead3a78 (origin/main).
+   Only the primitives and semantic tokens Empire uses are copied, verbatim.
+   Web fonts are not loaded: the font stacks fall back to system fonts.
+   test/contrast.test.ts parses this file and checks every ratio Empire relies on. */
+
+:root { color-scheme: light dark; }
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+:root {
+  /* ═══ 1. Primitives ═══ */
+
+  /* ── Brand teal scale ── */
+  --ft-teal-700: #0F766E;    /* brand - light backgrounds */
+  --ft-teal-300: #2DD4BF;    /* brand - dark backgrounds */
+
+  /* ── Neutrals ── */
+  --ft-ink: #111827;         /* ink - text and one-color marks */
+  --ft-paper: #F7F8F5;       /* paper - default canvas */
+  --ft-white: #FFFFFF;
+  --ft-stone-100: #EEF2ED;
+  --ft-stone-200: #D9DED7;
+  --ft-stone-500: #818B7F;   /* control border - 3.1:1 on stone-100, 3.3:1 on paper */
+  --ft-gray-500: #636A76;   /* 5.1:1 on paper, 4.8:1 on stone-100 */
+
+  /* ── Night neutrals (dark mode, slightly greenish like the paper) ── */
+  --ft-night-950: #0A0F10;
+  --ft-night-900: #121A1B;
+  --ft-night-800: #1A2426;
+  --ft-night-700: #263133;
+  --ft-night-500: #657375;   /* control border in dark - 3.2:1 on night-800, 3.9:1 on night-950 */
+  --ft-mist-400: #9AA3A0;
+  --ft-mist-200: #E6EBE8;
+
+  /* ═══ 2. Semantics ═══ */
+
+  /* ── Backgrounds ── */
+  --ft-bg: light-dark(var(--ft-paper), var(--ft-night-950));            /* page canvas */
+  --ft-bg-raised: light-dark(var(--ft-white), var(--ft-night-900));      /* cards, panels, fields */
+  --ft-bg-sunken: light-dark(var(--ft-stone-100), var(--ft-night-800));  /* recessed areas, list hover, inline code */
+
+  /* ── Text ── */
+  --ft-fg: light-dark(var(--ft-ink), var(--ft-mist-200));
+  --ft-fg-muted: light-dark(var(--ft-gray-500), var(--ft-mist-400));
+
+  /* ── Lines ── */
+  --ft-line: light-dark(var(--ft-stone-200), var(--ft-night-700));
+  /* Border of an unchecked checkbox, radio, switch or field: 3:1 on bg, bg-raised and bg-sunken (WCAG 1.4.11) */
+  --ft-line-control: light-dark(var(--ft-stone-500), var(--ft-night-500));
+
+  /* ── Accent (brand) ── */
+  --ft-accent: light-dark(var(--ft-teal-700), var(--ft-teal-300));
+
+  /* ── Typography ── */
+  --ft-font-display: 'Newsreader', 'Newsreader Fallback', Georgia, serif;  /* h1 and h2 */
+  --ft-font-sans: 'IBM Plex Sans', system-ui, sans-serif;                /* text, buttons, h3+ */
+  --ft-font-mono: 'JetBrains Mono', ui-monospace, monospace;             /* labels, numbers, code */
+  --ft-weight-display: 650;       /* h1 */
+  --ft-weight-display-sub: 600;   /* h2 */
+  --ft-tracking-wide: 0.06em;    /* eyebrows uppercase */
+  --ft-text-small-size: 15px;
+  --ft-text-small-leading: 1.65;
+  --ft-tracking-text: 0.01em;    /* running text in IBM Plex Sans */
+
+  /* ── Spacing - 4px base scale ── */
+  --ft-space-1: 4px;
+  --ft-space-2: 8px;
+  --ft-space-3: 12px;
+  --ft-space-4: 16px;
+  --ft-space-6: 24px;
+  --ft-space-8: 32px;
+
+  /* ── Radii ── */
+  --ft-radius-sm: 6px;
+  --ft-radius-md: 10px;
+}
+
+/* TEMPORARY: replace with fael.tech delivery-state tokens, see AC10 and faelplg/design-systems#103 */
+:root {
+  /* Dark values are Cdo's proposal (docs/proposal-empire-ux.md section 5).
+     Light values are not yet Cdo-approved: chosen by Empire to reach at least
+     4.5:1 on --ft-bg, --ft-bg-raised and --ft-bg-sunken (checked in test/contrast.test.ts). */
+  --empire-state-progress: light-dark(var(--ft-teal-700), #2DD4BF);
+  --empire-state-review: light-dark(#2952B8, #8AB4FF);
+  --empire-state-waiting: light-dark(#8A5300, #F5B84B);
+  --empire-state-stuck: light-dark(#B03A0E, #FF8A5B);
+  --empire-state-risk: light-dark(#755F00, #FFD166);
+  --empire-state-ci-red: light-dark(#B42318, #FF7B7B);
+  --empire-state-done: light-dark(var(--ft-gray-500), var(--ft-mist-400));
+  /* Focus ring: the brand accent, at least 3:1 on every surface. */
+  --empire-focus-ring: var(--ft-accent);
+}

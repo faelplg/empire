@@ -1,0 +1,238 @@
+// Server-rendered overview (Cdo slice 1). Pure functions, no client JavaScript.
+import type { buildOverview } from '../overview';
+import type { BoardItem, PullRequest } from '../snapshot';
+import { STATES, STATE_ORDER, glyph, queueMarker, ciState, type StateKey } from './states';
+
+export type Overview = ReturnType<typeof buildOverview>;
+export interface Filters { repository: string | null; frente: string | null }
+export interface RenderOptions { sample?: boolean; now?: Date; filters?: Partial<Filters> }
+
+const DAY = 86_400_000;
+const TITLE = 'Empire overview';
+const NOT_CONFIRMED = '<span class="badge">source not confirmed</span>';
+
+export function escapeHtml(value: unknown): string {
+  return String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+}
+// Only http(s) links are rendered; anything else (javascript:, data:) becomes plain text.
+function safeUrl(url: string | null | undefined): string | null {
+  return url && /^https?:\/\//i.test(url) ? escapeHtml(url) : null;
+}
+function link(url: string | null | undefined, text: string, className = ''): string {
+  const href = safeUrl(url); const cls = className ? ` class="${className}"` : '';
+  return href ? `<a${cls} href="${href}">${escapeHtml(text)}</a>` : `<span${cls}>${escapeHtml(text)}</span>`;
+}
+const shortName = (repository: string) => repository.split('/').at(-1) ?? repository;
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const dateOnly = (value: string) => value.slice(0, 10);
+
+export function stateBadge(key: StateKey, detail = '', word: string = STATES[key].word): string {
+  const extra = detail ? ` <span class="state__detail">${escapeHtml(detail)}</span>` : '';
+  return `<span class="state state--${key}">${glyph(key)}<span class="state__word">${escapeHtml(word)}</span>${extra}</span>`;
+}
+
+function document(body: string, title = TITLE): string {
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escapeHtml(title)}</title>
+<link rel="stylesheet" href="/assets/empire.css">
+</head>
+<body>
+${body}
+</body>
+</html>
+`;
+}
+
+function band(model: Overview, now: Date): string {
+  const { n, cap, draftCount, oldest } = model.waitingOnRafael;
+  const meter = Array.from({ length: cap }, (_, i) => `<span class="meter__cell${i < n ? ' meter__cell--on' : ''}"></span>`).join('');
+  // Drafts count toward the cap, so they are part of N, not added to it.
+  const drafts = draftCount > 0 ? ` <span class="band__drafts">including ${plural(draftCount, 'draft')}</span>` : '';
+  const over = n > cap ? ` <span class="band__over">Over the cap by ${n - cap}.</span>` : '';
+  const detail = oldest ? oldestPR(oldest, now) : '<p class="band__oldest">Nothing waiting.</p>';
+  return `<header class="band" aria-labelledby="band-title">
+<div class="band__inner">
+<p class="band__count"><span class="state state--waiting">${glyph('waiting')}</span><strong id="band-title">Waiting on Rafael: ${n} of ${cap} PRs</strong><span class="meter" aria-hidden="true">${meter}</span>${drafts}${over}</p>
+${detail}
+</div>
+</header>`;
+}
+
+function checkWord(state: string | null): string {
+  return state ? `checks ${state.toLowerCase()}` : 'checks unavailable';
+}
+function oldestPR(pr: PullRequest, now: Date): string {
+  const age = Math.max(0, Math.floor((now.getTime() - Date.parse(pr.createdAt)) / DAY));
+  return `<p class="band__oldest"><span class="band__label">Oldest:</span> ${link(pr.url, pr.title, 'band__title')}
+<span class="band__facts"><span>${escapeHtml(shortName(pr.repository))}#${pr.number}</span>
+<span>${plural(age, 'day')} waiting</span>${pr.isDraft ? '\n<span>draft</span>' : ''}
+<span>${pr.openThreads} open / ${pr.resolvedThreads} resolved review threads</span>
+<span>${escapeHtml(checkWord(pr.checkState))}</span></span></p>`;
+}
+
+function intro(model: Overview, sample: boolean): string {
+  const marker = sample ? '<p class="sample">Sample data</p>' : '';
+  return `<div class="intro">
+<h1>${TITLE}</h1>
+<p class="intro__meta">Board ${link(model.source, 'lab.fael.tech')} ${escapeHtml(model.readAt)} (Brasilia time). <a href="/?refresh=1">Refresh</a></p>
+${marker}
+</div>`;
+}
+
+// Project-level risk, shown once above the waiting band. Only AT_RISK and OFF_TRACK
+// render; ON_TRACK or no update read renders nothing, so no status word is invented.
+const PROJECT_RISK: Record<string, string> = { AT_RISK: 'At risk', OFF_TRACK: 'Off track' };
+function projectStatus(model: Overview): string {
+  const latest = model.latestProjectStatus;
+  const word = latest ? PROJECT_RISK[latest.status] : undefined;
+  if (!latest || !word) return '';
+  return `<div class="project-status"><p class="project-status__inner">${stateBadge('risk', '', `Project status: ${word}`)}
+<span class="project-status__facts">latest project update ${escapeHtml(dateOnly(latest.createdAt))}</span></p></div>`;
+}
+
+// Label the earliest date by its source: an item Target or a milestone dueOn.
+// Milestones are at risk only through dates, so a card always has one.
+function deadline(date: string | null, kind: 'target' | 'dueOn' | null): string {
+  return date && kind ? ` <span>${kind === 'target' ? 'Target' : 'dueOn'} ${escapeHtml(dateOnly(date))}</span>` : '';
+}
+
+function risk(model: Overview): string {
+  const items = model.milestonesAtRisk.map(m => {
+    const reasons = m.reasons.map(r => `<li>${escapeHtml(r)}</li>`).join('');
+    const links = m.items.map(i => `<li>${link(i.url, `${shortName(i.repository)}#${i.number}`)}</li>`).join('');
+    return `<li class="milestone">
+<p class="milestone__head">${stateBadge('risk')} <strong class="milestone__title">${escapeHtml(m.title)}</strong></p>
+<p class="milestone__facts"><span>${escapeHtml(shortName(m.repository))}</span>${deadline(m.targetDate, m.deadlineKind)} <span class="milestone__read">${escapeHtml(model.readAt)}</span></p>
+<ul class="milestone__reasons" aria-label="Reasons">${reasons}</ul>
+<ul class="milestone__items" aria-label="Open items">${links}</ul>
+</li>`;
+  }).join('\n');
+  return `<section class="risk" aria-labelledby="risk-title">
+<h2 id="risk-title">Milestones at risk</h2>
+${items ? `<ul class="milestones">${items}</ul>` : '<p class="empty">No milestone at risk.</p>'}
+</section>`;
+}
+
+const STATUS_WORD: Record<string, string> = { 'Próximo': 'Next', Backlog: 'Backlog' };
+function rowState(item: BoardItem, stale: Map<string, number>): string {
+  const days = stale.get(item.id);
+  if (days !== undefined) return stateBadge('stuck', plural(days, 'day'));
+  if (item.status === 'Em andamento') return stateBadge('progress');
+  if (item.status === 'Em review') return stateBadge('review');
+  // No delivery state applies (Next, Backlog, empty Status): the board status word with the neutral queue marker.
+  const word = item.status === null ? 'No status' : STATUS_WORD[item.status] ?? item.status;
+  return `<span class="state state--queue">${queueMarker()}<span class="state__word">${escapeHtml(word)}</span></span>`;
+}
+
+function row(item: BoardItem, readAt: string, stale: Map<string, number>): string {
+  return `<li class="row">
+<p class="row__meta"><span class="row__project">${escapeHtml(shortName(item.repository))}</span> <span class="row__read">${escapeHtml(readAt)}</span></p>
+<p class="row__title">${link(item.url, item.title)} <span class="row__number">#${item.number}</span></p>
+<p class="row__state">${rowState(item, stale)}</p>
+</li>`;
+}
+
+function filterOptions(model: Overview) {
+  const all = [...model.now, ...model.next, ...model.later];
+  const unique = (values: (string | null)[]) => [...new Set(values.filter((v): v is string => v !== null))].sort();
+  return { repository: unique(all.map(i => i.repository)), frente: unique(all.map(i => i.frente)) };
+}
+// Unknown filter values are ignored, so the form and the rows always agree.
+export function resolveFilters(model: Overview, requested: Partial<Filters> = {}): Filters {
+  const options = filterOptions(model);
+  const pick = (value: string | null | undefined, allowed: string[]) => value && allowed.includes(value) ? value : null;
+  return { repository: pick(requested.repository, options.repository), frente: pick(requested.frente, options.frente) };
+}
+
+function select(name: string, label: string, allLabel: string, values: string[], current: string | null, text = (v: string) => v) {
+  const options = [`<option value=""${current === null ? ' selected' : ''}>${allLabel}</option>`,
+    ...values.map(v => `<option value="${escapeHtml(v)}"${v === current ? ' selected' : ''}>${escapeHtml(text(v))}</option>`)].join('');
+  return `<div class="field"><label for="filter-${name}">${label}</label><select id="filter-${name}" name="${name}">${options}</select></div>`;
+}
+
+function wave(model: Overview, filters: Filters): string {
+  const options = filterOptions(model);
+  const keep = (i: BoardItem) => (!filters.repository || i.repository === filters.repository) && (!filters.frente || i.frente === filters.frente);
+  const stale = new Map(model.staleItems.map(s => [s.item.id, s.days]));
+  const filtered = filters.repository !== null || filters.frente !== null;
+  const column = (id: string, title: string, hint: string, items: BoardItem[]) => {
+    const rows = items.filter(keep).map(i => row(i, model.readAt, stale)).join('\n');
+    const empty = filtered ? 'No items match the filters.' : 'Nothing here.';
+    return `<section class="column" aria-labelledby="column-${id}">
+<h3 id="column-${id}">${title} <span class="column__hint">${hint}</span></h3>
+${rows ? `<ul class="rows">${rows}</ul>` : `<p class="empty">${empty}</p>`}
+</section>`;
+  };
+  const clear = filtered ? ' <a href="/">Clear filters</a>' : '';
+  return `<section class="wave" aria-labelledby="wave-title">
+<h2 id="wave-title">Current wave</h2>
+<form class="filters" method="get" action="/">
+${select('repository', 'Repository', 'All repositories', options.repository, filters.repository, shortName)}
+${select('frente', 'Frente', 'All frentes', options.frente, filters.frente)}
+<div class="filters__actions"><button type="submit">Apply filters</button>${clear}</div>
+</form>
+<div class="columns">
+${column('now', 'Now', 'In progress and in review', model.now)}
+${column('next', 'Next', 'Próximo', model.next)}
+${column('later', 'Later', 'Other open items', model.later)}
+</div>
+</section>`;
+}
+
+function health(model: Overview): string {
+  const ci = model.health.map(h => {
+    const key = ciState(h.conclusion);
+    const plain = h.status === 'unavailable' ? 'unavailable'
+      : (h.conclusion ?? h.status).replaceAll('_', ' ');
+    // A passing run uses the Done glyph with the word "Passing". A red run names the
+    // repository's real default branch from the reader, never a guessed "main".
+    const word = key === 'done' ? 'Passing' : h.defaultBranch ? `CI red on ${h.defaultBranch}` : undefined;
+    const state = key ? stateBadge(key, '', word)
+      : `<span class="state state--none"><span class="state__word">${escapeHtml(plain)}</span></span>`;
+    const branch = h.defaultBranch ? ` <span class="health__branch">${escapeHtml(h.defaultBranch)}</span>` : '';
+    const badge = 'sourceNote' in h && h.sourceNote ? ` ${NOT_CONFIRMED}` : '';
+    return `<li class="health__row"><span class="health__repo">${link(h.source, shortName(h.repository))}${branch}</span> ${state}${badge}</li>`;
+  }).join('\n');
+  const legend = STATE_ORDER.map(k => `<li>${stateBadge(k)}</li>`).join('');
+  return `<aside class="health" aria-labelledby="health-title">
+<h2 id="health-title">Health</h2>
+<p class="health__read">${escapeHtml(model.readAt)}</p>
+<h3>CI on the default branch</h3>
+${ci ? `<ul class="health__list">${ci}</ul>` : '<p class="empty">No repository read.</p>'}
+<h3>Bots</h3>
+<ul class="health__list"><li class="health__row"><span class="health__repo">Bot routines</span> ${NOT_CONFIRMED}</li></ul>
+<h3>State legend</h3>
+<ul class="legend">${legend}</ul>
+<p class="legend__note"><span class="state state--queue">${queueMarker()}<span class="state__word">Next, Backlog, No status:</span></span> queue marker, not a delivery state</p>
+</aside>`;
+}
+
+export function renderOverviewPage(model: Overview, options: RenderOptions = {}): string {
+  const now = options.now ?? new Date();
+  const filters = resolveFilters(model, options.filters);
+  return document(`${projectStatus(model)}${band(model, now)}
+<div class="page">
+${intro(model, options.sample ?? false)}
+<div class="layout">
+<main class="main">
+${risk(model)}
+${wave(model, filters)}
+</main>
+${health(model)}
+</div>
+</div>`);
+}
+
+export function renderErrorPage(): string {
+  return document(`<div class="page">
+<main class="main error">
+<h1>Could not read the board</h1>
+<p>Empire could not read GitHub, so it shows no data rather than partial data.</p>
+<p><a href="/?refresh=1">Retry</a></p>
+</main>
+</div>`, 'Empire overview: read failed');
+}

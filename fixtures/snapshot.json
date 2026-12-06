@@ -1,0 +1,188 @@
+{
+  "readAt": "2026-12-05T18:00:00Z",
+  "items": [
+    {
+      "id": "0",
+      "title": "Recorded board item",
+      "repository": "faelplg/radiant",
+      "number": 1,
+      "url": "https://github.com/faelplg/radiant/issues/1",
+      "state": "OPEN",
+      "status": "Em andamento",
+      "status_changed_at": "2026-11-13T22:48:56Z",
+      "frente": "fael.tech",
+      "target": "2026-12-11",
+      "nativeType": "Feature",
+      "milestone": {
+        "title": "radiant v1.0",
+        "dueOn": "2026-12-11T00:00:00Z"
+      },
+      "linkedPRs": [
+        "https://github.com/faelplg/radiant/pull/96"
+      ]
+    },
+    {
+      "id": "1",
+      "title": "Recorded board item",
+      "repository": "faelplg/radiant",
+      "number": 2,
+      "url": "https://github.com/faelplg/radiant/issues/2",
+      "state": "OPEN",
+      "status": "Em review",
+      "status_changed_at": "2026-11-13T22:48:56Z",
+      "frente": "fael.tech",
+      "target": "2026-12-11",
+      "nativeType": "Feature",
+      "milestone": {
+        "title": "radiant v1.0",
+        "dueOn": "2026-12-11T00:00:00Z"
+      },
+      "linkedPRs": [
+        "https://github.com/faelplg/radiant/pull/96"
+      ]
+    },
+    {
+      "id": "2",
+      "title": "Recorded board item",
+      "repository": "faelplg/radiant",
+      "number": 3,
+      "url": "https://github.com/faelplg/radiant/issues/3",
+      "state": "OPEN",
+      "status": "Pr\u00f3ximo",
+      "status_changed_at": "2026-11-13T22:48:56Z",
+      "frente": "fael.tech",
+      "target": "2026-12-11",
+      "nativeType": "Feature",
+      "milestone": {
+        "title": "radiant v1.0",
+        "dueOn": "2026-12-11T00:00:00Z"
+      },
+      "linkedPRs": [
+        "https://github.com/faelplg/radiant/pull/96"
+      ]
+    },
+    {
+      "id": "3",
+      "title": "Recorded board item",
+      "repository": "faelplg/radiant",
+      "number": 4,
+      "url": "https://github.com/faelplg/radiant/issues/4",
+      "state": "OPEN",
+      "status": "Backlog",
+      "status_changed_at": "2026-11-13T22:48:56Z",
+      "frente": "fael.tech",
+      "target": "2026-12-11",
+      "nativeType": "Feature",
+      "milestone": {
+        "title": "radiant v1.0",
+        "dueOn": "2026-12-11T00:00:00Z"
+      },
+      "linkedPRs": [
+        "https://github.com/faelplg/radiant/pull/96"
+      ]
+    },
+    {
+      "id": "4",
+      "title": "Recorded board item",
+      "repository": "faelplg/radiant",
+      "number": 5,
+      "url": "https://github.com/faelplg/radiant/issues/5",
+      "state": "OPEN",
+      "status": null,
+      "status_changed_at": null,
+      "frente": "fael.tech",
+      "target": "2026-12-11",
+      "nativeType": "Feature",
+      "milestone": {
+        "title": "radiant v1.0",
+        "dueOn": "2026-12-11T00:00:00Z"
+      },
+      "linkedPRs": [
+        "https://github.com/faelplg/radiant/pull/96"
+      ]
+    },
+    {
+      "id": "5",
+      "title": "Recorded board item",
+      "repository": "faelplg/radiant",
+      "number": 6,
+      "url": "https://github.com/faelplg/radiant/issues/6",
+      "state": "CLOSED",
+      "status": "Pronto",
+      "status_changed_at": "2026-11-13T22:48:56Z",
+      "frente": "fael.tech",
+      "target": "2026-12-11",
+      "nativeType": "Feature",
+      "milestone": {
+        "title": "radiant v1.0",
+        "dueOn": "2026-12-11T00:00:00Z"
+      },
+      "linkedPRs": [
+        "https://github.com/faelplg/radiant/pull/96"
+      ]
+    }
+  ],
+  "statusUpdates": [
+    {
+      "status": "AT_RISK",
+      "body": "Recorded project update",
+      "createdAt": "2026-12-04T18:14:00Z",
+      "startDate": "2026-12-04",
+      "targetDate": "2026-12-11"
+    },
+    {
+      "status": "OFF_TRACK",
+      "body": "Recorded project update",
+      "createdAt": "2026-12-03T18:14:00Z",
+      "startDate": "2026-12-04",
+      "targetDate": "2026-12-11"
+    },
+    {
+      "status": "ON_TRACK",
+      "body": "Recorded project update",
+      "createdAt": "2026-12-02T18:14:00Z",
+      "startDate": "2026-12-04",
+      "targetDate": "2026-12-11"
+    }
+  ],
+  "prs": [
+    {
+      "repository": "faelplg/architecture-systems",
+      "number": 7,
+      "title": "Recorded PR",
+      "url": "https://github.com/faelplg/architecture-systems/pull/7",
+      "createdAt": "2026-12-02T00:00:00Z",
+      "isDraft": false,
+      "openThreads": 1,
+      "resolvedThreads": 7,
+      "checkState": "SUCCESS"
+    },
+    {
+      "repository": "faelplg/architecture-systems",
+      "number": 8,
+      "title": "Recorded PR",
+      "url": "https://github.com/faelplg/architecture-systems/pull/8",
+      "createdAt": "2026-12-03T00:00:00Z",
+      "isDraft": true,
+      "openThreads": 0,
+      "resolvedThreads": 7,
+      "checkState": "SUCCESS"
+    }
+  ],
+  "ci": [
+    {
+      "repository": "faelplg/faelplg.github.io",
+      "defaultBranch": "master",
+      "conclusion": "success",
+      "status": "completed",
+      "url": "https://github.com/faelplg/faelplg.github.io/actions/runs/1"
+    },
+    {
+      "repository": "faelplg/empire",
+      "defaultBranch": "main",
+      "conclusion": null,
+      "status": "unavailable",
+      "url": null
+    }
+  ]
+}

@@ -1,0 +1,112 @@
+{
+  "prPages": [
+    {
+      "nodes": [
+        {
+          "id": "7",
+          "number": 7,
+          "title": "Recorded PR",
+          "url": "https://github.com/faelplg/architecture-systems/pull/7",
+          "createdAt": "2026-12-02T00:00:00Z",
+          "isDraft": false,
+          "commits": {
+            "nodes": [
+              {
+                "commit": {
+                  "statusCheckRollup": {
+                    "state": "SUCCESS"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "pageInfo": {
+        "hasNextPage": true,
+        "endCursor": "draft"
+      }
+    },
+    {
+      "nodes": [
+        {
+          "id": "8",
+          "number": 8,
+          "title": "Recorded PR",
+          "url": "https://github.com/faelplg/architecture-systems/pull/8",
+          "createdAt": "2026-12-03T00:00:00Z",
+          "isDraft": true,
+          "commits": {
+            "nodes": [
+              {
+                "commit": {
+                  "statusCheckRollup": {
+                    "state": "SUCCESS"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "pageInfo": {
+        "hasNextPage": false,
+        "endCursor": null
+      }
+    }
+  ],
+  "threadPages": [
+    {
+      "nodes": [
+        {
+          "isResolved": false
+        }
+      ],
+      "pageInfo": {
+        "hasNextPage": true,
+        "endCursor": "resolved"
+      }
+    },
+    {
+      "nodes": [
+        {
+          "isResolved": true
+        },
+        {
+          "isResolved": true
+        },
+        {
+          "isResolved": true
+        },
+        {
+          "isResolved": true
+        },
+        {
+          "isResolved": true
+        },
+        {
+          "isResolved": true
+        },
+        {
+          "isResolved": true
+        }
+      ],
+      "pageInfo": {
+        "hasNextPage": false,
+        "endCursor": null
+      }
+    }
+  ],
+  "metadata": {
+    "default_branch": "master"
+  },
+  "runs": {
+    "workflow_runs": [
+      {
+        "conclusion": "success",
+        "status": "completed",
+        "html_url": "https://github.com/faelplg/faelplg.github.io/actions/runs/1"
+      }
+    ]
+  }
+}
