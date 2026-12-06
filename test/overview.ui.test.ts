@@ -106,12 +106,12 @@ test('milestone date is labelled by its real source: Target or dueOn', () => {
   expect(cards.get('due-first')).not.toContain('Target');
 });
 
-test('a milestone at risk only through the project update says "Date not set"', () => {
+test('an undated milestone is not at risk through the project update', () => {
   const s: Snapshot = { ...snapshot, items: [{ ...snapshot.items[0]!, target: null, milestone: { title: 'undated', dueOn: null } }] };
   const html = text(section(page(s), 'risk'));
-  expect(html).toContain('undated');
-  expect(html).toContain('Date not set');
-  expect(html).not.toMatch(/Target not set|Target \d/);
+  expect(html).toContain('No milestone at risk.');
+  expect(html).not.toContain('undated');
+  expect(html).not.toContain('Date not set');
 });
 
 test('a milestone without a status update read never invents a project status', () => {
