@@ -22,7 +22,7 @@ export function createHandler(load: () => Promise<Snapshot> = collectSnapshot, c
     })().finally(() => { pending = undefined; });
     return pending;
   }
-  return async (request: Request): Promise<Response> => {
+  return Object.assign(async (request: Request): Promise<Response> => {
     if (!['GET','HEAD'].includes(request.method)) return new Response(null, { status: 405, headers: { Allow: 'GET, HEAD' } });
     const url = new URL(request.url);
     const json = (value: unknown, status = 200) => new Response(request.method === 'HEAD' ? null : JSON.stringify(value), {
@@ -35,10 +35,22 @@ export function createHandler(load: () => Promise<Snapshot> = collectSnapshot, c
       if (!cached || url.pathname === '/api/refresh' || (focused && clock().getTime()-refreshedAt >= POLL_INTERVAL_MS)) await refresh();
       return json(url.pathname === '/api/projections' ? buildOverview(cached!, clock()) : cached);
     } catch { return json({ error: 'Snapshot read failed; retry refresh' },502); }
-  };
+  }, { refresh });
 }
-export function startServer(options: { host?: string; port?: number; load?: () => Promise<Snapshot> } = {}) {
+export function startServer(options: { host?: string; port?: number; idleTimeout?: number; load?: () => Promise<Snapshot> } = {}) {
   const host = options.host ?? '127.0.0.1'; assertLoopback(host);
-  return Bun.serve({ hostname: host, port: options.port ?? 3000, fetch: createHandler(options.load) });
+  const handler = createHandler(options.load);
+  const server = Bun.serve({
+    hostname: host, port: options.port ?? 3000, idleTimeout: options.idleTimeout ?? 30,
+    fetch(request, server) {
+      const path = new URL(request.url).pathname;
+      if (['GET','HEAD'].includes(request.method) && ['/', '/api/snapshot','/api/projections','/api/refresh'].includes(path)) {
+        server.timeout(request, 0);
+      }
+      return handler(request);
+    },
+  });
+  void handler.refresh().catch(() => console.error('Initial snapshot read failed; next request will retry'));
+  return server;
 }
 if (import.meta.main) startServer();

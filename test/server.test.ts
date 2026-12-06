@@ -1,4 +1,4 @@
-import { test, expect } from 'bun:test';
+import { test, expect, spyOn } from 'bun:test';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createHandler, startServer, assertLoopback, POLL_INTERVAL_MS } from '../src/server';
@@ -67,4 +67,51 @@ test('incomplete collector result is refused and retried', async () => {
   const handle = createHandler(async () => { calls++; return (calls === 1 ? {} : snapshot) as typeof snapshot; });
   expect((await handle(req('/api/snapshot'))).status).toBe(502);
   expect((await handle(req('/api/snapshot'))).status).toBe(200);
+});
+test('slow snapshot routes survive a one-second idle timeout and share startup refresh', async () => {
+  // This Bun build does not consistently expire a 2.5-second request. Exercise a
+  // longer request too so the regression detects real socket closure.
+  await Promise.all([2500,6500].map(async delay => {
+    let calls = 0;
+    const server = startServer({port:0,idleTimeout:1,load:async () => {
+      calls++; await Bun.sleep(delay); return snapshot;
+    }});
+    try {
+      const base = `http://127.0.0.1:${server.port}`;
+      const responses = await Promise.all(['/api/snapshot','/api/projections','/api/refresh'].map(path => fetch(`${base}${path}`)));
+      for (const response of responses) expect(response.status).toBe(200);
+      expect(await responses[0]!.json()).toEqual(raw);
+      expect((await responses[1]!.json() as {waitingOnRafael:{n:number}}).waitingOnRafael.n).toBe(1);
+      expect(await responses[2]!.json()).toEqual(raw);
+      expect(calls).toBe(1);
+    } finally { server.stop(true); }
+  }));
+},12000);
+test('warms the cache immediately and a request shares the pending startup read', async () => {
+  let calls = 0;
+  const pending = Promise.withResolvers<typeof snapshot>();
+  const server = startServer({port:0,load:() => { calls++; return pending.promise; }});
+  try {
+    expect(calls).toBe(1);
+    const response = fetch(`http://127.0.0.1:${server.port}/api/snapshot`);
+    pending.resolve(snapshot);
+    expect(await (await response).json()).toEqual(raw);
+    expect(await (await fetch(`http://127.0.0.1:${server.port}/api/snapshot`)).json()).toEqual(raw);
+    expect(calls).toBe(1);
+  } finally { pending.resolve(snapshot); server.stop(true); }
+});
+test('startup read failure logs only a safe message and the next request retries', async () => {
+  let calls = 0;
+  const logged = Promise.withResolvers<void>();
+  const messages: unknown[][] = [];
+  const logger = spyOn(console,'error').mockImplementation((...args) => { messages.push(args); logged.resolve(); });
+  const server = startServer({port:0,load:async () => {
+    calls++; if (calls === 1) throw new Error('private upstream detail'); return snapshot;
+  }});
+  try {
+    await logged.promise;
+    expect(messages).toEqual([['Initial snapshot read failed; next request will retry']]);
+    expect(await (await fetch(`http://127.0.0.1:${server.port}/api/snapshot`)).json()).toEqual(raw);
+    expect(calls).toBe(2);
+  } finally { server.stop(true); logger.mockRestore(); }
 });
