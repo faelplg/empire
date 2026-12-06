@@ -21,3 +21,5 @@ Stop polling on blur or when hidden; manual `/api/refresh` always rereads.
 
 Run `bun run check` for offline fixture tests and TypeScript checking.
 The tests include a local loopback HTTP listener and do not contact GitHub.
+
+Live read-only smoke: `bun run scripts/live-smoke.ts` prints HTTP status, elapsed seconds and the waiting-on-Rafael summary, then stops the server.
