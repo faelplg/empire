@@ -190,9 +190,52 @@ test('health panel: CI word, glyph and run link; "source not confirmed" text on 
   const bots = rows.find(r => r.includes('Bot routines'))!;
   expect(text(bots).trim()).toBe('Bot routines source not confirmed');
   expect(html).not.toMatch(/demerzel/i);
-  const red = page({ ...snapshot, ci: [{ ...snapshot.ci[0]!, conclusion: 'timed_out' }] });
-  expect(text(red.slice(red.indexOf('<aside')))).toContain('CI red on main');
   expect(() => page({ ...snapshot, ci: [] })).not.toThrow();
+});
+
+const healthRows = (html: string) => [...html.slice(html.indexOf('<aside')).matchAll(/<li class="health__row">([\s\S]*?)<\/li>/g)].map(m => m[1]!);
+const ciRow = (ci: Snapshot['ci'][number]) => healthRows(page({ ...snapshot, ci: [ci] }))[0]!;
+const run = (conclusion: string | null, defaultBranch: string | null = 'master', status = 'completed'): Snapshot['ci'][number] => ({
+  repository: 'faelplg/faelplg.github.io', defaultBranch, conclusion, status,
+  url: defaultBranch ? 'https://github.com/faelplg/faelplg.github.io/actions/runs/1' : null,
+});
+
+test('CI red names the real default branch from the reader, never a guessed main', () => {
+  const master = ciRow(run('failure', 'master'));
+  expect(text(master)).toContain('CI red on master');
+  expect(text(master)).not.toMatch(/\bmain\b/);
+  expect(master).toContain('data-shape="ci-red"');
+  expect(text(ciRow({ ...run('failure', 'main'), repository: 'faelplg/empire' }))).toContain('CI red on main');
+  // The legend has no branch to name, so it stays branch-neutral.
+  const html = page();
+  const legend = html.slice(html.indexOf('<ul class="legend">'), html.indexOf('</ul>', html.indexOf('<ul class="legend">')));
+  expect(text(legend)).toContain('CI red');
+  expect(legend).not.toMatch(/CI red on/);
+});
+
+test('failure, timed_out, cancelled and startup_failure are CI red; action_required, skipped, stale and neutral are not', () => {
+  for (const conclusion of ['failure', 'timed_out', 'cancelled', 'startup_failure']) {
+    const row = ciRow(run(conclusion));
+    expect(row, conclusion).toContain('data-shape="ci-red"');
+    expect(text(row), conclusion).toContain('CI red on master');
+  }
+  for (const conclusion of ['action_required', 'skipped', 'stale', 'neutral']) {
+    const row = ciRow(run(conclusion));
+    expect(row, conclusion).not.toContain('data-shape="ci-red"');
+    expect(text(row), conclusion).not.toContain('CI red');
+    expect(text(row), conclusion).toContain(conclusion.replaceAll('_', ' '));
+  }
+  const passing = ciRow(run('success'));
+  expect(passing).toContain('data-shape="done"');
+  expect(text(passing)).toContain('Passing');
+  // A failed default_branch lookup or Actions call is "unavailable" with the badge, never CI red.
+  for (const failed of [run(null, null, 'unavailable'), run(null, 'master', 'unavailable')]) {
+    const row = ciRow(failed);
+    expect(text(row)).toContain('unavailable');
+    expect(text(row)).toContain('source not confirmed');
+    expect(row).not.toContain('data-shape="ci-red"');
+    expect(text(row)).not.toContain('CI red');
+  }
 });
 
 test('escapes every dynamic string and drops non-http links', () => {

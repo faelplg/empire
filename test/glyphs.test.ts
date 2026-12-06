@@ -18,7 +18,7 @@ test('seven states, each with a unique word and a unique glyph geometry', () => 
   expect(rendered.map(r => r.key)).toEqual(STATE_ORDER);
   expect(new Set(rendered.map(r => r.word)).size).toBe(7);
   expect(new Set(rendered.map(r => canonicalGeometry(r.shape))).size).toBe(7);
-  expect(rendered.map(r => r.word)).toEqual(['In progress', 'In review', 'Waiting on Rafael', 'Stuck', 'At risk', 'CI red on main', 'Done']);
+  expect(rendered.map(r => r.word)).toEqual(['In progress', 'In review', 'Waiting on Rafael', 'Stuck', 'At risk', 'CI red', 'Done']);
 });
 
 test('the neutral queue marker differs in geometry from all 7 state glyphs', () => {

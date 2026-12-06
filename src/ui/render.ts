@@ -178,11 +178,13 @@ ${column('later', 'Later', 'Other open items', model.later)}
 function health(model: Overview): string {
   const ci = model.health.map(h => {
     const key = ciState(h.conclusion);
-    const word = h.status === 'unavailable' ? 'unavailable'
-      : h.conclusion ?? h.status.replaceAll('_', ' ');
-    // A passing run uses the Done glyph with the word "Passing".
-    const state = key ? stateBadge(key, '', key === 'done' ? 'Passing' : undefined)
-      : `<span class="state state--none"><span class="state__word">${escapeHtml(word)}</span></span>`;
+    const plain = h.status === 'unavailable' ? 'unavailable'
+      : (h.conclusion ?? h.status).replaceAll('_', ' ');
+    // A passing run uses the Done glyph with the word "Passing". A red run names the
+    // repository's real default branch from the reader, never a guessed "main".
+    const word = key === 'done' ? 'Passing' : h.defaultBranch ? `CI red on ${h.defaultBranch}` : undefined;
+    const state = key ? stateBadge(key, '', word)
+      : `<span class="state state--none"><span class="state__word">${escapeHtml(plain)}</span></span>`;
     const branch = h.defaultBranch ? ` <span class="health__branch">${escapeHtml(h.defaultBranch)}</span>` : '';
     const badge = 'sourceNote' in h && h.sourceNote ? ` ${NOT_CONFIRMED}` : '';
     return `<li class="health__row"><span class="health__repo">${link(h.source, shortName(h.repository))}${branch}</span> ${state}${badge}</li>`;

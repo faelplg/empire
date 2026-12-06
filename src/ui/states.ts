@@ -21,7 +21,7 @@ export const STATES: Record<StateKey, DeliveryState> = {
   waiting: { key: 'waiting', word: 'Waiting on Rafael', shape: SHAPES.waiting, token: '--empire-state-waiting' },
   stuck: { key: 'stuck', word: 'Stuck', shape: SHAPES.stuck, token: '--empire-state-stuck' },
   risk: { key: 'risk', word: 'At risk', shape: SHAPES.risk, token: '--empire-state-risk' },
-  'ci-red': { key: 'ci-red', word: 'CI red on main', shape: SHAPES['ci-red'], token: '--empire-state-ci-red' },
+  'ci-red': { key: 'ci-red', word: 'CI red', shape: SHAPES['ci-red'], token: '--empire-state-ci-red' },
   done: { key: 'done', word: 'Done', shape: SHAPES.done, token: '--empire-state-done' },
 };
 
@@ -38,7 +38,9 @@ export function queueMarker(): string {
   return `<svg class="glyph" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" data-shape="queue">${QUEUE_MARKER_SHAPE}</svg>`;
 }
 
-const CI_RED = new Set(['failure', 'timed_out', 'cancelled']);
+// Failed runs. action_required is left out on purpose: the run waits for a manual
+// approval and has not failed. skipped, stale and neutral are not failures either.
+const CI_RED = new Set(['failure', 'timed_out', 'cancelled', 'startup_failure']);
 export function ciState(conclusion: string | null): StateKey | null {
   if (conclusion === 'success') return 'done';
   return conclusion && CI_RED.has(conclusion) ? 'ci-red' : null;
