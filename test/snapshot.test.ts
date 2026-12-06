@@ -1,7 +1,7 @@
 import { test, expect } from 'bun:test';
 import * as schema from '../src/snapshot';
 import fixture from '../fixtures/snapshot.json';
-test('accepts complete recorded snapshot', () => expect(schema.parseSnapshot(fixture)).toEqual(fixture));
+test('accepts complete recorded snapshot', () => expect<unknown>(schema.parseSnapshot(fixture)).toEqual(fixture));
 test('rejects incomplete snapshot and nested records', () => {
   for (const key of Object.keys(fixture)) { const s: any = structuredClone(fixture); delete s[key]; expect(() => schema.parseSnapshot(s)).toThrow(); }
   for (const section of ['items','statusUpdates','prs','ci'] as const) {

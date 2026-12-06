@@ -1,0 +1,241 @@
+{
+  "itemPages": [
+    {
+      "nodes": [
+        {
+          "id": "0",
+          "status": {
+            "name": "Em andamento",
+            "updatedAt": "2026-11-13T22:48:56Z"
+          },
+          "frente": {
+            "name": "fael.tech"
+          },
+          "target": {
+            "date": "2026-12-11"
+          },
+          "content": {
+            "title": "Recorded board item",
+            "number": 1,
+            "url": "https://github.com/faelplg/radiant/issues/1",
+            "state": "OPEN",
+            "repository": {
+              "nameWithOwner": "faelplg/radiant"
+            },
+            "milestone": {
+              "title": "radiant v1.0",
+              "dueOn": "2026-12-11T00:00:00Z"
+            },
+            "issueType": {
+              "name": "Feature"
+            }
+          }
+        },
+        {
+          "id": "1",
+          "status": {
+            "name": "Em review",
+            "updatedAt": "2026-11-13T22:48:56Z"
+          },
+          "frente": {
+            "name": "fael.tech"
+          },
+          "target": {
+            "date": "2026-12-11"
+          },
+          "content": {
+            "title": "Recorded board item",
+            "number": 2,
+            "url": "https://github.com/faelplg/radiant/issues/2",
+            "state": "OPEN",
+            "repository": {
+              "nameWithOwner": "faelplg/radiant"
+            },
+            "milestone": {
+              "title": "radiant v1.0",
+              "dueOn": "2026-12-11T00:00:00Z"
+            },
+            "issueType": {
+              "name": "Feature"
+            }
+          }
+        },
+        {
+          "id": "2",
+          "status": {
+            "name": "Pr\u00f3ximo",
+            "updatedAt": "2026-11-13T22:48:56Z"
+          },
+          "frente": {
+            "name": "fael.tech"
+          },
+          "target": {
+            "date": "2026-12-11"
+          },
+          "content": {
+            "title": "Recorded board item",
+            "number": 3,
+            "url": "https://github.com/faelplg/radiant/issues/3",
+            "state": "OPEN",
+            "repository": {
+              "nameWithOwner": "faelplg/radiant"
+            },
+            "milestone": {
+              "title": "radiant v1.0",
+              "dueOn": "2026-12-11T00:00:00Z"
+            },
+            "issueType": {
+              "name": "Feature"
+            }
+          }
+        }
+      ],
+      "pageInfo": {
+        "hasNextPage": true,
+        "endCursor": "second"
+      }
+    },
+    {
+      "nodes": [
+        {
+          "id": "3",
+          "status": {
+            "name": "Backlog",
+            "updatedAt": "2026-11-13T22:48:56Z"
+          },
+          "frente": {
+            "name": "fael.tech"
+          },
+          "target": {
+            "date": "2026-12-11"
+          },
+          "content": {
+            "title": "Recorded board item",
+            "number": 4,
+            "url": "https://github.com/faelplg/radiant/issues/4",
+            "state": "OPEN",
+            "repository": {
+              "nameWithOwner": "faelplg/radiant"
+            },
+            "milestone": {
+              "title": "radiant v1.0",
+              "dueOn": "2026-12-11T00:00:00Z"
+            },
+            "issueType": {
+              "name": "Feature"
+            }
+          }
+        },
+        {
+          "id": "4",
+          "status": null,
+          "frente": {
+            "name": "fael.tech"
+          },
+          "target": {
+            "date": "2026-12-11"
+          },
+          "content": {
+            "title": "Recorded board item",
+            "number": 5,
+            "url": "https://github.com/faelplg/radiant/issues/5",
+            "state": "OPEN",
+            "repository": {
+              "nameWithOwner": "faelplg/radiant"
+            },
+            "milestone": {
+              "title": "radiant v1.0",
+              "dueOn": "2026-12-11T00:00:00Z"
+            },
+            "issueType": {
+              "name": "Feature"
+            }
+          }
+        },
+        {
+          "id": "5",
+          "status": {
+            "name": "Pronto",
+            "updatedAt": "2026-11-13T22:48:56Z"
+          },
+          "frente": {
+            "name": "fael.tech"
+          },
+          "target": {
+            "date": "2026-12-11"
+          },
+          "content": {
+            "title": "Recorded board item",
+            "number": 6,
+            "url": "https://github.com/faelplg/radiant/issues/6",
+            "state": "CLOSED",
+            "repository": {
+              "nameWithOwner": "faelplg/radiant"
+            },
+            "milestone": {
+              "title": "radiant v1.0",
+              "dueOn": "2026-12-11T00:00:00Z"
+            },
+            "issueType": {
+              "name": "Feature"
+            }
+          }
+        }
+      ],
+      "pageInfo": {
+        "hasNextPage": false,
+        "endCursor": null
+      }
+    }
+  ],
+  "links": {
+    "nodes": [
+      {
+        "url": "https://github.com/faelplg/radiant/pull/96"
+      }
+    ],
+    "pageInfo": {
+      "hasNextPage": false,
+      "endCursor": null
+    }
+  },
+  "updatePages": [
+    {
+      "nodes": [
+        {
+          "status": "AT_RISK",
+          "body": "Recorded project update",
+          "createdAt": "2026-12-04T18:14:00Z",
+          "startDate": "2026-12-04",
+          "targetDate": "2026-12-11"
+        }
+      ],
+      "pageInfo": {
+        "hasNextPage": true,
+        "endCursor": "older"
+      }
+    },
+    {
+      "nodes": [
+        {
+          "status": "OFF_TRACK",
+          "body": "Recorded project update",
+          "createdAt": "2026-12-03T18:14:00Z",
+          "startDate": "2026-12-04",
+          "targetDate": "2026-12-11"
+        },
+        {
+          "status": "ON_TRACK",
+          "body": "Recorded project update",
+          "createdAt": "2026-12-02T18:14:00Z",
+          "startDate": "2026-12-04",
+          "targetDate": "2026-12-11"
+        }
+      ],
+      "pageInfo": {
+        "hasNextPage": false,
+        "endCursor": null
+      }
+    }
+  ]
+}
