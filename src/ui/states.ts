@@ -31,6 +31,13 @@ export function glyph(key: StateKey): string {
   return `<svg class="glyph" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" data-shape="${key}">${SHAPES[key]}</svg>`;
 }
 
+// Neutral queue marker for rows with no delivery state (Next, Backlog, No status).
+// It is not an eighth state: a thin dashed ring, distinct in shape from the 7 glyphs.
+export const QUEUE_MARKER_SHAPE = '<circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="1.25" stroke-dasharray="2.5 2"/>';
+export function queueMarker(): string {
+  return `<svg class="glyph" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" data-shape="queue">${QUEUE_MARKER_SHAPE}</svg>`;
+}
+
 const CI_RED = new Set(['failure', 'timed_out', 'cancelled']);
 export function ciState(conclusion: string | null): StateKey | null {
   if (conclusion === 'success') return 'done';

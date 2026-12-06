@@ -78,7 +78,8 @@ test('each row has project, linked title, state word and glyph, and read-at text
     expect(row).toContain('class="row__project">radiant<');
     expect(row).toMatch(/<a href="https:\/\/github\.com\/faelplg\/radiant\/issues\/\d+">Recorded board item<\/a>/);
     expect(row).toContain('read at 15:00');
-    expect(row).toMatch(/class="state__word">[^<]+</);
+    // State word plus glyph on every row, in every column.
+    expect(row).toMatch(/<span class="state state--[\w-]+"><svg class="glyph"[^>]*aria-hidden="true"[^>]*>[\s\S]+?<\/svg><span class="state__word">[^<]+<\/span>/);
   }
   // Now: stale "Em andamento" shows Stuck with days as text; "Em review" shows In review.
   const now = column(html, 'now');
@@ -92,6 +93,27 @@ test('each row has project, linked title, state word and glyph, and read-at text
   expect(text(column(fresh, 'now'))).toContain('In progress');
   expect(column(fresh, 'now')).toContain('data-shape="progress"');
   expect(text(html)).toContain('(Brasilia time)');
+});
+
+test('rows with no delivery state show the neutral queue marker and their status word in every column', () => {
+  const fresh = page({ ...snapshot, items: snapshot.items.map(i => ({ ...i, status_changed_at: '2026-12-05T12:00:00Z' })) });
+  const rowsOf = (html: string) => [...html.matchAll(/<li class="row">([\s\S]*?)<\/li>/g)].map(m => m[1]!);
+  const next = rowsOf(column(fresh, 'next'));
+  const later = rowsOf(column(fresh, 'later'));
+  expect(next).toHaveLength(1); expect(later).toHaveLength(2);
+  const queued = (row: string, word: string) => {
+    expect(row).toContain('data-shape="queue"');
+    expect(row).toContain(`<span class="state__word">${word}</span>`);
+  };
+  queued(next[0]!, 'Next');
+  queued(later.find(r => r.includes('/issues/4"'))!, 'Backlog');
+  queued(later.find(r => r.includes('/issues/5"'))!, 'No status');
+  for (const id of ['now', 'next', 'later']) for (const row of rowsOf(column(fresh, id))) expect(row).toMatch(/<svg class="glyph"/);
+  // The legend keeps the 7 states and explains the marker.
+  const legend = fresh.slice(fresh.indexOf('<ul class="legend">'), fresh.indexOf('</ul>', fresh.indexOf('<ul class="legend">')));
+  expect([...legend.matchAll(/<li>/g)]).toHaveLength(7);
+  expect(legend).not.toContain('data-shape="queue"');
+  expect(text(fresh)).toContain('Next, Backlog, No status: queue marker, not a delivery state');
 });
 
 test('Later column holds other open items and excludes closed items', () => {

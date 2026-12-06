@@ -1,7 +1,7 @@
 // Server-rendered overview (Cdo slice 1). Pure functions, no client JavaScript.
 import type { buildOverview } from '../overview';
 import type { BoardItem, PullRequest } from '../snapshot';
-import { STATES, STATE_ORDER, glyph, ciState, type StateKey } from './states';
+import { STATES, STATE_ORDER, glyph, queueMarker, ciState, type StateKey } from './states';
 
 export type Overview = ReturnType<typeof buildOverview>;
 export interface Filters { repository: string | null; frente: string | null }
@@ -108,9 +108,9 @@ function rowState(item: BoardItem, stale: Map<string, number>): string {
   if (days !== undefined) return stateBadge('stuck', plural(days, 'day'));
   if (item.status === 'Em andamento') return stateBadge('progress');
   if (item.status === 'Em review') return stateBadge('review');
-  // No delivery state applies (Next, Backlog, empty Status): show the board status as text only.
+  // No delivery state applies (Next, Backlog, empty Status): the board status word with the neutral queue marker.
   const word = item.status === null ? 'No status' : STATUS_WORD[item.status] ?? item.status;
-  return `<span class="state state--none"><span class="state__word">${escapeHtml(word)}</span></span>`;
+  return `<span class="state state--queue">${queueMarker()}<span class="state__word">${escapeHtml(word)}</span></span>`;
 }
 
 function row(item: BoardItem, readAt: string, stale: Map<string, number>): string {
@@ -190,6 +190,7 @@ ${ci ? `<ul class="health__list">${ci}</ul>` : '<p class="empty">No repository r
 <ul class="health__list"><li class="health__row"><span class="health__repo">Bot routines</span> ${NOT_CONFIRMED}</li></ul>
 <h3>State legend</h3>
 <ul class="legend">${legend}</ul>
+<p class="legend__note"><span class="state state--queue">${queueMarker()}<span class="state__word">Next, Backlog, No status:</span></span> queue marker, not a delivery state</p>
 </aside>`;
 }
 
