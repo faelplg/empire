@@ -7,6 +7,8 @@ test('overview composes queue, risk first, wave and source-labelled health witho
   const s = parseSnapshot(raw); const overview = buildOverview(s,new Date(expected.now));
   expect(overview.waitingOnRafael).toMatchObject({n:2,cap:3,draftCount:1});
   expect(overview.waitingOnRafael.oldest?.number).toBe(7);
+  expect(overview.latestProjectStatus).toEqual(s.statusUpdates[0]!);
+  expect(buildOverview({...s,statusUpdates:[]},new Date(expected.now)).latestProjectStatus).toBeNull();
   expect(overview.milestonesAtRisk[0]?.title).toBe(expected.risk.title);
   expect(overview.now.map(i => i.id)).toEqual(expected.wave.now);
   expect(overview.next.map(i => i.id)).toEqual(expected.wave.next);

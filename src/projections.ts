@@ -14,8 +14,11 @@ export function currentWave(snapshot: Snapshot) {
     later: open.filter(i => !['Em andamento','Em review','Próximo'].includes(i.status ?? '')),
   };
 }
+function latestProjectStatus(snapshot: Snapshot) {
+  return snapshot.statusUpdates.toSorted((a,b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0] ?? null;
+}
 export function milestonesAtRisk(snapshot: Snapshot, now: Date) {
-  const latest = snapshot.statusUpdates.toSorted((a,b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
+  const latest = latestProjectStatus(snapshot);
   const groups = new Map<string, { repository: string; title: string; items: BoardItem[] }>();
   for (const item of snapshot.items.filter(i => i.state === 'OPEN')) {
     if (!item.milestone && !item.target) continue;
@@ -40,7 +43,6 @@ export function milestonesAtRisk(snapshot: Snapshot, now: Date) {
         }
       }
     }
-    if (latest && ['AT_RISK','OFF_TRACK'].includes(latest.status)) reasons.push(`Project-level update: ${latest.status}; not a milestone-specific assessment`);
     if (!reasons.length) return [];
     if (!latest) reasons.push('no status update read');
     return [{ repository: group.repository, title: group.title, targetDate, deadlineKind, reasons: [...new Set(reasons)],
@@ -57,5 +59,5 @@ export function staleItems(snapshot: Snapshot, now: Date) {
     .toSorted((a,b) => b.days - a.days);
 }
 export function projectSnapshot(snapshot: Snapshot, now: Date) {
-  return { milestonesAtRisk: milestonesAtRisk(snapshot, now), ...currentWave(snapshot), queue: queue(snapshot), staleItems: staleItems(snapshot, now) };
+  return { latestProjectStatus: latestProjectStatus(snapshot), milestonesAtRisk: milestonesAtRisk(snapshot, now), ...currentWave(snapshot), queue: queue(snapshot), staleItems: staleItems(snapshot, now) };
 }

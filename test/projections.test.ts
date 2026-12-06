@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { currentWave, milestonesAtRisk, queue, staleItems, deadlineTime } from '../src/projections';
+import { currentWave, milestonesAtRisk, queue, staleItems, deadlineTime, projectSnapshot } from '../src/projections';
 import { parseSnapshot } from '../src/snapshot';
 import raw from '../fixtures/snapshot.json';
 import expected from '../fixtures/projections.json';
@@ -15,17 +15,25 @@ test('risk groups milestone with dates and latest project-level status', () => {
   expect(risk).toHaveLength(1); expect(risk[0]).toMatchObject(expected.risk);
   expect(risk[0]?.reasons.some(r => r.includes('Target'))).toBe(true);
   expect(risk[0]?.reasons.some(r => r.includes('dueOn'))).toBe(true);
-  expect(risk[0]?.reasons.some(r => r.includes('Project-level'))).toBe(true);
+  expect(risk[0]?.reasons.some(r => r.includes('Project-level'))).toBe(false);
+  expect(projectSnapshot(snapshot,now).latestProjectStatus).toEqual(snapshot.statusUpdates[0]!);
 });
 test('risk never invents unread status; latest OFF_TRACK and ON_TRACK respected', () => {
   const s = structuredClone(snapshot); s.statusUpdates = [];
   expect(milestonesAtRisk(s,now)[0]?.reasons).toContain('no status update read');
   expect(milestonesAtRisk(s,now)[0]?.projectStatus).toBeNull();
+  expect(projectSnapshot(s,now).latestProjectStatus).toBeNull();
   for (const item of s.items) { item.target = null; item.milestone!.dueOn = '2027-06-01'; }
   expect(milestonesAtRisk(s,now)).toEqual([]);
-  s.statusUpdates = [{...snapshot.statusUpdates[0]!,status:'OFF_TRACK'}];
-  expect(milestonesAtRisk(s,now)[0]?.projectStatus).toBe('OFF_TRACK');
-  s.statusUpdates[0]!.status = 'ON_TRACK'; expect(milestonesAtRisk(s,now)).toEqual([]);
+  for (const status of ['AT_RISK','OFF_TRACK','ON_TRACK'] as const) {
+    s.statusUpdates = [{...snapshot.statusUpdates[0]!,status}];
+    expect(milestonesAtRisk(s,now)).toEqual([]);
+    s.items[0]!.target = '2026-12-06';
+    expect(milestonesAtRisk(s,now)).toHaveLength(1);
+    expect(milestonesAtRisk(s,now)[0]).toMatchObject({projectStatus:status,deadlineKind:'target',
+      reasons:['Target 2026-12-06: due within 7 days']});
+    s.items[0]!.target = null;
+  }
 });
 test('queue contains PRs and open review board content', () => {
   expect(queue(snapshot).items.map(i => i.id)).toEqual(expected.queueItems);
@@ -86,7 +94,6 @@ test('at-risk milestones keep the kind of their earliest date without changing w
     reasons:[
       'Target 2026-12-11: due within 7 days',
       'milestone dueOn 2026-12-11T00:00:00Z: due within 7 days',
-      'Project-level update: AT_RISK; not a milestone-specific assessment',
     ],
   }]);
   for (const item of s.items) item.milestone = item.milestone && {...item.milestone,dueOn:null};
@@ -94,11 +101,10 @@ test('at-risk milestones keep the kind of their earliest date without changing w
     title:expected.risk.title,targetDate:'2026-12-11',deadlineKind:'target',
     reasons:[
       'Target 2026-12-11: due within 7 days',
-      'Project-level update: AT_RISK; not a milestone-specific assessment',
     ],
   }]);
 
-  // Isolate inclusion by dueOn and by project status, plus an excluded distant date.
+  // A dueOn-only milestone stays included; project status does not include distant dates.
   s.statusUpdates = [];
   const item = s.items[0]!;
   s.items = [
@@ -113,10 +119,25 @@ test('at-risk milestones keep the kind of their earliest date without changing w
   expect(describe(s)).toEqual([
     {title:'Due only',targetDate:'2026-12-06',deadlineKind:'dueOn',reasons:[
       'milestone dueOn 2026-12-06: due within 7 days',
-      'Project-level update: AT_RISK; not a milestone-specific assessment',
-    ]},
-    {title:'Distant milestone',targetDate:'2027-06-01',deadlineKind:'dueOn',reasons:[
-      'Project-level update: AT_RISK; not a milestone-specific assessment',
     ]},
   ]);
+});
+
+
+test('an AT_RISK project with distant milestones puts none at risk and still exposes the project status', () => {
+  const s = structuredClone(snapshot);
+  for (const item of s.items) { item.target = '2027-06-01'; item.milestone!.dueOn = '2027-07-01'; }
+  const result = projectSnapshot(s,now);
+  expect(result.milestonesAtRisk).toEqual([]);
+  expect(result.latestProjectStatus).toEqual(snapshot.statusUpdates[0]!);
+  expect(result.latestProjectStatus?.status).toBe('AT_RISK');
+  s.items.push({...s.items[0]!,id:'undated',target:null,milestone:{title:'Undated milestone',dueOn:null}});
+  expect(projectSnapshot(s,now).milestonesAtRisk).toEqual([]);
+});
+
+test('latest project status is the full newest entry by createdAt or null when unread', () => {
+  const newest = {...snapshot.statusUpdates[0]!,status:'ON_TRACK' as const,body:'Latest project update',createdAt:'2026-12-05T17:00:00Z'};
+  const s = {...snapshot,items:[],statusUpdates:[snapshot.statusUpdates[1]!,newest,snapshot.statusUpdates[0]!]};
+  expect(projectSnapshot(s,now).latestProjectStatus).toEqual(newest);
+  expect(projectSnapshot({...s,statusUpdates:[]},now).latestProjectStatus).toBeNull();
 });

@@ -72,7 +72,8 @@ test('band is the first landmark and milestones at risk come before the columns'
   expect(facts).not.toContain('Target');
   expect(text(milestone)).toContain('At risk');
   expect(milestone).toContain('data-shape="risk"');
-  expect(text(milestone)).toContain('Project-level update: AT_RISK');
+  expect(text(milestone)).not.toContain('Project-level update:');
+  expect(text(milestone)).toContain('Project status update: AT_RISK');
   // Every milestone card carries the read time, including a second milestone.
   const two = { ...snapshot, items: [...snapshot.items, { ...snapshot.items[0]!, id: 'm2', repository: 'faelplg/empire',
     url: 'https://github.com/faelplg/empire/issues/9', milestone: { title: 'empire v0.1', dueOn: null } }] };
