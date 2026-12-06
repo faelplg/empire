@@ -91,7 +91,7 @@ function risk(model: Overview): string {
     const links = m.items.map(i => `<li>${link(i.url, `${shortName(i.repository)}#${i.number}`)}</li>`).join('');
     return `<li class="milestone">
 <p class="milestone__head">${stateBadge('risk')} <strong class="milestone__title">${escapeHtml(m.title)}</strong></p>
-<p class="milestone__facts"><span>${escapeHtml(shortName(m.repository))}</span> <span>Target ${m.targetDate ? escapeHtml(dateOnly(m.targetDate)) : 'not set'}</span> <span>${status}</span></p>
+<p class="milestone__facts"><span>${escapeHtml(shortName(m.repository))}</span> <span>Target ${m.targetDate ? escapeHtml(dateOnly(m.targetDate)) : 'not set'}</span> <span>${status}</span> <span class="milestone__read">${escapeHtml(model.readAt)}</span></p>
 <ul class="milestone__reasons" aria-label="Reasons">${reasons}</ul>
 <ul class="milestone__items" aria-label="Open items">${links}</ul>
 </li>`;
