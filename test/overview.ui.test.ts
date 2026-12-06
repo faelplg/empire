@@ -1,0 +1,212 @@
+import { test, expect } from 'bun:test';
+import { buildOverview } from '../src/overview';
+import { parseSnapshot, type Snapshot, type PullRequest } from '../src/snapshot';
+import { renderOverviewPage } from '../src/ui/render';
+import { createHandler, startServer } from '../src/server';
+import raw from '../fixtures/snapshot.json';
+import expected from '../fixtures/projections.json';
+
+const snapshot = parseSnapshot(structuredClone(raw));
+const now = new Date(expected.now);
+const page = (s: Snapshot = snapshot, options: Parameters<typeof renderOverviewPage>[1] = {}) =>
+  renderOverviewPage(buildOverview(s, now), { now, ...options });
+const text = (html: string) => html.replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+const pr = (number: number, extra: Partial<PullRequest> = {}): PullRequest => ({
+  repository: 'faelplg/radiant', number, title: `PR ${number}`, url: `https://github.com/faelplg/radiant/pull/${number}`,
+  createdAt: `2026-12-0${number}T00:00:00Z`, isDraft: false, openThreads: 1, resolvedThreads: 2, checkState: 'SUCCESS', ...extra,
+});
+const section = (html: string, cls: string) => {
+  const start = html.indexOf(`<section class="${cls}"`); return html.slice(start, html.indexOf('</section>', start));
+};
+const bandOf = (html: string) => html.slice(html.indexOf('<header class="band"'), html.indexOf('</header>'));
+const column = (html: string, id: string) => {
+  const start = html.indexOf(`aria-labelledby="column-${id}"`); return html.slice(start, html.indexOf('</section>', start));
+};
+
+test('band says "Waiting on Rafael: N of 3 PRs" as text for 0, 2 and 3, with the oldest PR and drafts', () => {
+  const zero = bandOf(page({ ...snapshot, prs: [] }));
+  expect(text(zero)).toContain('Waiting on Rafael: 0 of 3 PRs');
+  expect(text(zero)).toContain('Nothing waiting.');
+  expect(zero).not.toContain('draft');
+
+  const two = bandOf(page({ ...snapshot, prs: [pr(3), pr(2, { openThreads: 4, resolvedThreads: 1, checkState: 'FAILURE' })] }));
+  expect(text(two)).toContain('Waiting on Rafael: 2 of 3 PRs');
+  expect(two).toContain('href="https://github.com/faelplg/radiant/pull/2"');
+  expect(text(two)).toContain('radiant#2');
+  expect(text(two)).toContain('3 days waiting');
+  expect(text(two)).toContain('4 open / 1 resolved review threads');
+  expect(text(two)).toContain('checks failure');
+
+  const three = bandOf(page({ ...snapshot, prs: [pr(1), pr(2), pr(3)] }));
+  expect(text(three)).toContain('Waiting on Rafael: 3 of 3 PRs');
+
+  const fixture = bandOf(page());
+  expect(text(fixture)).toContain('Waiting on Rafael: 1 of 3 PRs');
+  expect(text(fixture)).toContain('+1 draft');
+  expect(text(fixture)).toContain('architecture-systems#7');
+  // The count is text; the meter is only decoration hidden from assistive technology.
+  expect(fixture).toMatch(/<strong id="band-title">Waiting on Rafael: 1 of 3 PRs<\/strong>/);
+  expect(fixture).toMatch(/class="meter" aria-hidden="true"/);
+});
+
+test('band is the first landmark and milestones at risk come before the columns', () => {
+  const html = page();
+  const body = html.slice(html.indexOf('<body>'));
+  expect(body.indexOf('<header class="band"')).toBeLessThan(body.indexOf('<main'));
+  const risk = html.indexOf('id="risk-title"');
+  expect(risk).toBeGreaterThan(0);
+  for (const id of ['now', 'next', 'later']) expect(risk).toBeLessThan(html.indexOf(`id="column-${id}"`));
+  const milestone = section(html, 'risk');
+  expect(text(milestone)).toContain('radiant v1.0');
+  expect(text(milestone)).toContain('Target 2026-12-11');
+  expect(text(milestone)).toContain('At risk');
+  expect(milestone).toContain('data-shape="risk"');
+  expect(text(milestone)).toContain('Project-level update: AT_RISK');
+});
+
+test('a milestone without a status update read never invents a project status', () => {
+  const html = section(page({ ...snapshot, statusUpdates: [] }), 'risk');
+  expect(text(html)).toContain('no status update read');
+  expect(html).not.toMatch(/ON_TRACK|AT_RISK|OFF_TRACK|on track|off track/i);
+});
+
+test('each row has project, linked title, state word and glyph, and read-at text', () => {
+  const html = page();
+  const rows = [...html.matchAll(/<li class="row">([\s\S]*?)<\/li>/g)].map(m => m[1]!);
+  expect(rows).toHaveLength(5);
+  for (const row of rows) {
+    expect(row).toContain('class="row__project">radiant<');
+    expect(row).toMatch(/<a href="https:\/\/github\.com\/faelplg\/radiant\/issues\/\d+">Recorded board item<\/a>/);
+    expect(row).toContain('read at 15:00');
+    expect(row).toMatch(/class="state__word">[^<]+</);
+  }
+  // Now: stale "Em andamento" shows Stuck with days as text; "Em review" shows In review.
+  const now = column(html, 'now');
+  expect(text(now)).toContain('Stuck 21 days');
+  expect(now).toContain('data-shape="stuck"');
+  expect(text(now)).toContain('In review');
+  expect(now).toContain('data-shape="review"');
+  expect(text(column(html, 'next'))).toContain('Stuck 21 days');
+  // Without staleness, Em andamento is In progress with its glyph.
+  const fresh = page({ ...snapshot, items: snapshot.items.map(i => ({ ...i, status_changed_at: '2026-12-05T12:00:00Z' })) });
+  expect(text(column(fresh, 'now'))).toContain('In progress');
+  expect(column(fresh, 'now')).toContain('data-shape="progress"');
+  expect(text(html)).toContain('(Brasilia time)');
+});
+
+test('Later column holds other open items and excludes closed items', () => {
+  const later = column(page(), 'later');
+  expect(later).toContain('/issues/4"');
+  expect(later).toContain('/issues/5"');
+  expect(text(later)).toContain('No status');
+  expect(later).not.toContain('/issues/6"');
+  const closedEmpty = { ...snapshot, items: snapshot.items.map(i => i.id === '5' ? { ...i, status: null } : i) };
+  expect(column(page(closedEmpty), 'later')).not.toContain('/issues/6"');
+});
+
+test('health panel: CI word, glyph and run link; "source not confirmed" text on unavailable CI and bot routines; no Demerzel', () => {
+  const html = page();
+  const aside = html.slice(html.indexOf('<aside'), html.indexOf('</aside>'));
+  const rows = [...aside.matchAll(/<li class="health__row">([\s\S]*?)<\/li>/g)].map(m => m[1]!);
+  const passing = rows.find(r => r.includes('faelplg.github.io'))!;
+  expect(passing).toContain('href="https://github.com/faelplg/faelplg.github.io/actions/runs/1"');
+  expect(text(passing)).toContain('Passing');
+  expect(passing).toContain('data-shape="done"');
+  expect(passing).not.toContain('source not confirmed');
+  const unavailable = rows.find(r => r.includes('empire'))!;
+  expect(text(unavailable)).toContain('unavailable');
+  expect(text(unavailable)).toContain('source not confirmed');
+  const bots = rows.find(r => r.includes('Bot routines'))!;
+  expect(text(bots).trim()).toBe('Bot routines source not confirmed');
+  expect(html).not.toMatch(/demerzel/i);
+  const red = page({ ...snapshot, ci: [{ ...snapshot.ci[0]!, conclusion: 'timed_out' }] });
+  expect(text(red.slice(red.indexOf('<aside')))).toContain('CI red on main');
+  expect(() => page({ ...snapshot, ci: [] })).not.toThrow();
+});
+
+test('escapes every dynamic string and drops non-http links', () => {
+  const evil = '<img src=x onerror=alert(1)>';
+  const s: Snapshot = { ...snapshot,
+    items: snapshot.items.map(i => ({ ...i, title: evil, repository: `faelplg/${evil}`, frente: evil,
+      milestone: i.milestone && { ...i.milestone, title: evil } })),
+    prs: [pr(1, { title: evil, url: 'javascript:alert(1)', checkState: evil })],
+  };
+  const html = page(s);
+  expect(html).not.toContain('<img');
+  expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
+  expect(html).not.toContain('javascript:');
+});
+
+test('repository and frente filters change rows, never the band; unknown values are ignored', () => {
+  const s: Snapshot = { ...snapshot, items: [...snapshot.items,
+    { ...snapshot.items[0]!, id: 'x', repository: 'faelplg/empire', url: 'https://github.com/faelplg/empire/issues/2', number: 2, frente: 'Lab' }] };
+  const all = page(s);
+  const radiant = page(s, { filters: { repository: 'faelplg/radiant' } });
+  const lab = page(s, { filters: { frente: 'Lab' } });
+  const rows = (html: string) => [...html.matchAll(/<li class="row">/g)].length;
+  expect(rows(all)).toBe(6); expect(rows(radiant)).toBe(5); expect(rows(lab)).toBe(1);
+  expect(column(lab, 'now')).toContain('/empire/issues/2"');
+  expect(bandOf(radiant)).toBe(bandOf(all));
+  expect(section(radiant, 'risk')).toBe(section(all, 'risk'));
+  expect(radiant).toContain('<option value="faelplg/radiant" selected>radiant</option>');
+  expect(page(s, { filters: { repository: 'faelplg/nope' } })).toBe(all);
+  expect(all).toMatch(/<form class="filters" method="get" action="\/">/);
+  expect(all).toContain('<label for="filter-repository">Repository</label>');
+  expect(all).toContain('<label for="filter-frente">Frente</label>');
+  expect(all).toContain('href="/?refresh=1"');
+});
+
+test('sample marker appears only when asked', () => {
+  expect(text(page(snapshot, { sample: true }))).toContain('Sample data');
+  expect(page()).not.toContain('Sample data');
+});
+
+const req = (path: string, method = 'GET') => new Request(`http://127.0.0.1${path}`, { method });
+test('routes: / is HTML, the stylesheet is CSS, writes are 405, a failed read is a 502 page with retry', async () => {
+  let calls = 0;
+  const handle = createHandler(async () => { calls++; return snapshot; }, () => now);
+  const home = await handle(req('/'));
+  expect(home.status).toBe(200);
+  expect(home.headers.get('Content-Type')).toStartWith('text/html');
+  expect(home.headers.get('Content-Security-Policy')).toContain("default-src 'none'");
+  expect(await home.text()).toContain('Waiting on Rafael: 1 of 3 PRs');
+  const css = await handle(req('/assets/empire.css'));
+  expect(css.status).toBe(200);
+  expect(css.headers.get('Content-Type')).toStartWith('text/css');
+  expect(await css.text()).toContain('--empire-state-waiting');
+  expect(await (await handle(req('/', 'HEAD'))).text()).toBe('');
+  for (const path of ['/', '/assets/empire.css']) for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+    expect((await handle(req(path, method))).status).toBe(405);
+  }
+  expect(calls).toBe(1);
+  await handle(req('/?refresh=1')); expect(calls).toBe(2);
+  await handle(req('/?repository=faelplg/radiant')); expect(calls).toBe(2);
+
+  const failing = createHandler(async () => { throw new Error('private upstream detail'); });
+  const error = await failing(req('/'));
+  expect(error.status).toBe(502);
+  expect(error.headers.get('Content-Type')).toStartWith('text/html');
+  const body = await error.text();
+  expect(body).toContain('<a href="/?refresh=1">Retry</a>');
+  expect(body).not.toContain('private upstream detail');
+  expect(body).not.toContain('Waiting on Rafael');
+});
+
+test('a failed refresh after a good read shows the error page, not stale or partial data', async () => {
+  let calls = 0;
+  const handle = createHandler(async () => { if (++calls > 1) throw new Error('down'); return snapshot; });
+  expect((await handle(req('/'))).status).toBe(200);
+  const failed = await handle(req('/?refresh=1'));
+  expect(failed.status).toBe(502);
+  expect(await failed.text()).not.toContain('Waiting on Rafael');
+});
+
+test('real loopback server serves the overview and stylesheet', async () => {
+  const server = startServer({ port: 0, load: async () => snapshot });
+  try {
+    const base = `http://127.0.0.1:${server.port}`;
+    const html = await (await fetch(`${base}/`)).text();
+    expect(html).toContain('<link rel="stylesheet" href="/assets/empire.css">');
+    expect((await fetch(`${base}/assets/empire.css`)).headers.get('Content-Type')).toStartWith('text/css');
+  } finally { server.stop(true); }
+});
