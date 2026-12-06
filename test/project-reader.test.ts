@@ -40,3 +40,16 @@ test('linked pull requests paginate independently', async () => {
   });
   expect(result.items[0]?.linkedPRs).toEqual(['https://github.com/faelplg/radiant/pull/96','https://github.com/faelplg/radiant/pull/97']);
 });
+test('ignores draft notes and redacted content without losing repository-backed items', async () => {
+  const end = {hasNextPage:false,endCursor:null};
+  const item = fixture.itemPages[0]!.nodes[0]!;
+  const result = await readProject(async args => {
+    const query = args.find(a => a.startsWith('query='))!;
+    if (query.includes('node(id:')) return {data:{node:{links:null}}};
+    if (query.includes('statusUpdates(first:')) return {data:{user:{projectV2:{statusUpdates:{nodes:[],pageInfo:end}}}}};
+    return {data:{user:{projectV2:{items:{nodes:[{id:'draft',content:{}},{id:'redacted',content:null},item,
+      {...item,id:'other',content:{...item.content,repository:{nameWithOwner:'faelplg/new-lab-repo'}}}],pageInfo:end}}}}};
+  });
+  expect(result.repositories).toEqual(['faelplg/new-lab-repo','faelplg/radiant']);
+  expect(result.items).toHaveLength(2);
+});

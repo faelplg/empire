@@ -23,7 +23,7 @@ export async function readProject(runner: Runner = ghRunner) {
   });
   const items: BoardItem[] = [];
   for (const item of raw) {
-    if (!item.content) continue; // Draft notes and redacted content are not repository content.
+    if (!item.content?.repository) continue; // Draft notes and redacted content are not repository content.
     const linkedPRs = await pages<{ url: string }>(async cursor => {
       const data = await graphql<{ node: { links: { pullRequests: Connection<{ url: string }> } | null } }>(runner, `query($id:ID!,$cursor:String) {
         node(id:$id) { ... on ProjectV2Item { links:fieldValueByName(name:"Linked pull requests") {

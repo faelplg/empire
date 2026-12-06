@@ -7,6 +7,8 @@ const prs = parseSnapshot(snapshot).prs;
 test('cap below, equal, above and drafts listed separately; oldest excludes drafts', () => {
   expect(waitingOnRafael(prs).n).toBe(1); expect(waitingOnRafael(prs).draftCount).toBe(1);
   expect(waitingOnRafael(prs).prs).toHaveLength(2);
+  const olderDraft = {...prs[1]!,createdAt:'2020-01-01T00:00:00Z'};
+  expect(waitingOnRafael([olderDraft,prs[0]!]).oldest?.number).toBe(7);
   const ready = Array.from({length:3}, (_,i) => ({...prs[0]!, number:i+1}));
   expect(waitingOnRafael(ready).n).toBe(3); expect(waitingOnRafael(ready).cap).toBe(3);
   expect(waitingOnRafael([...ready, ready[0]!]).n).toBe(4);

@@ -17,6 +17,8 @@ refresh; it never becomes an empty successful snapshot. CI failure is per reposi
 - `ci`: repository, nullable defaultBranch, nullable conclusion, status and
   nullable URL. Failure or no runs uses literal status `unavailable`.
 
-Fixtures are offline regression records shaped from the supplied source map.
-They include illustrative identifiers and failure cases, not a fresh live read.
+`recorded-snapshot.json` is a compact live read through the production readers.
+It retains one board item per observed Status and all PRs, CI and status updates.
+The other fixtures are offline regression cases shaped from the supplied source
+map, including illustrative identifiers and deliberate API failures.
 Portuguese Status names are verbatim GitHub source values.

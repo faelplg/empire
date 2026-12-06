@@ -1,7 +1,7 @@
 import { test, expect } from 'bun:test';
 import * as schema from '../src/snapshot';
 import fixture from '../fixtures/snapshot.json';
-test('accepts complete recorded snapshot', () => expect<unknown>(schema.parseSnapshot(fixture)).toEqual(fixture));
+test('accepts complete offline snapshot', () => expect<unknown>(schema.parseSnapshot(fixture)).toEqual(fixture));
 test('rejects incomplete snapshot and nested records', () => {
   for (const key of Object.keys(fixture)) { const s: any = structuredClone(fixture); delete s[key]; expect(() => schema.parseSnapshot(s)).toThrow(); }
   for (const section of ['items','statusUpdates','prs','ci'] as const) {
@@ -11,3 +11,10 @@ test('rejects incomplete snapshot and nested records', () => {
   }
 });
 test('exports no mutation helpers', () => expect(Object.keys(schema).filter(k => /mutat|write|set|update|merge|comment|label/i.test(k))).toEqual([]));
+test('validates recorded live reader output without contacting GitHub', async () => {
+  const recorded = await Bun.file(new URL('../fixtures/recorded-snapshot.json',import.meta.url)).json();
+  const snapshot = schema.parseSnapshot(recorded);
+  expect(snapshot.items.length).toBeGreaterThan(0);
+  expect(snapshot.ci.some(c => c.repository === 'faelplg/faelplg.github.io' && c.defaultBranch === 'master')).toBe(true);
+  expect(snapshot.statusUpdates.length).toBeGreaterThan(0);
+});
