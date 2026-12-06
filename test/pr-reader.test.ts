@@ -1,5 +1,7 @@
 import { test, expect } from 'bun:test';
-import { readPRsAndCI, waitingOnRafael } from '../src/github/pr-reader';
+import { readPRsAndCI, waitingOnRafael, boundedRunner, READ_CONCURRENCY } from '../src/github/pr-reader';
+import { withDeadline } from '../src/github/client';
+import { withinTestBudget } from './support/time-budget';
 import { parseSnapshot } from '../src/snapshot';
 import snapshot from '../fixtures/snapshot.json';
 import fixture from '../fixtures/pr-reader.json';
@@ -117,3 +119,47 @@ for (const failure of ['throws', 'missing branch']) {
     expect(actions).toEqual(['/repos/owner/healthy/actions/runs?branch=master&per_page=1']);
   });
 }
+
+test('bounded runner releases all timed-out occupied slots so the next read succeeds', async () => {
+  let calls = 0;
+  const bounded = boundedRunner(async args => {
+    calls++;
+    if (args[0] === 'hung') return new Promise(() => {});
+    return {ok:true};
+  });
+  const read = withDeadline(bounded, 75);
+  const started = performance.now();
+  const outcomes = await withinTestBudget(Promise.allSettled(
+    Array.from({length:READ_CONCURRENCY}, () => read(['hung'])),
+  ));
+  expect(calls).toBe(READ_CONCURRENCY);
+  for (const outcome of outcomes) {
+    expect(outcome.status).toBe('rejected');
+    if (outcome.status === 'rejected') expect(outcome.reason.message).toBe('GitHub read timed out');
+  }
+  expect(await withinTestBudget(read(['working']))).toEqual({ok:true});
+  expect(calls).toBe(READ_CONCURRENCY + 1);
+  expect(performance.now() - started).toBeLessThan(500);
+}, 1000);
+
+test('bounded runner cancels queued deadlines and aborts without invoking cancelled work', async () => {
+  const invoked: string[] = [];
+  const release = Promise.withResolvers<void>();
+  const bounded = boundedRunner(async args => {
+    invoked.push(args[0]!);
+    if (args[0] === 'occupied') await release.promise;
+    return {ok:true};
+  });
+  const occupied = Array.from({length:READ_CONCURRENCY}, () => bounded(['occupied']));
+  // Admission runs in a microtask; fill all slots before queuing cancelled reads.
+  await Promise.resolve();
+  const controller = new AbortController();
+  const aborted = bounded(['aborted'], controller.signal);
+  controller.abort(new Error('cancel queued read'));
+  await expect(withinTestBudget(aborted)).rejects.toThrow('cancel queued read');
+  await expect(withinTestBudget(withDeadline(bounded, 75)(['timed-out']))).rejects.toThrow('GitHub read timed out');
+  release.resolve();
+  await withinTestBudget(Promise.all(occupied));
+  expect(await withinTestBudget(bounded(['working']))).toEqual({ok:true});
+  expect(invoked).toEqual([...Array(READ_CONCURRENCY).fill('occupied'),'working']);
+}, 1000);

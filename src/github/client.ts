@@ -3,18 +3,23 @@ export const READ_DEADLINE_MS = 30_000;
 export function withDeadline(runner: Runner, ms = READ_DEADLINE_MS): Runner {
   return async (args, signal) => {
     const controller = new AbortController();
-    const abort = () => controller.abort();
+    const abort = () => controller.abort(signal?.reason ?? new Error('GitHub read aborted'));
     signal?.addEventListener('abort', abort, { once: true });
     if (signal?.aborted) abort();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const deadline = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => {
-        controller.abort();
-        reject(new Error('GitHub read timed out'));
-      }, ms);
+    let rejectAborted: (() => void) | undefined;
+    const cancelled = new Promise<never>((_, reject) => {
+      rejectAborted = () => reject(controller.signal.reason);
+      controller.signal.addEventListener('abort', rejectAborted, { once: true });
     });
-    try { return await Promise.race([runner(args, controller.signal), deadline]); }
-    finally { clearTimeout(timer); signal?.removeEventListener('abort', abort); }
+    const timer = setTimeout(() => controller.abort(new Error('GitHub read timed out')), ms);
+    try {
+      controller.signal.throwIfAborted();
+      return await Promise.race([runner(args, controller.signal), cancelled]);
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', abort);
+      controller.signal.removeEventListener('abort', rejectAborted!);
+    }
   };
 }
 export const ghRunner: Runner = withDeadline(async (args, signal) => {

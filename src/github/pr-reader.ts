@@ -12,7 +12,7 @@ interface RawPR {
   id: string; number: number; title: string; url: string; createdAt: string; isDraft: boolean;
   commits: { nodes: { commit: { statusCheckRollup: { state: string } | null } }[] };
 }
-const READ_CONCURRENCY = 4;
+export const READ_CONCURRENCY = 4;
 async function mapRepositories<T>(repositories: string[], read: (repository: string) => Promise<T>): Promise<T[]> {
   const results: T[] = new Array(repositories.length);
   let next = 0;
@@ -25,13 +25,30 @@ async function mapRepositories<T>(repositories: string[], read: (repository: str
   return results;
 }
 // Bound subprocess reads too, since PR thread reads overlap within each repository.
-function boundedRunner(runner: Runner): Runner {
+export function boundedRunner(runner: Runner): Runner {
+  const read = withDeadline(runner);
   let active = 0;
   const waiting: (() => void)[] = [];
   return async (args, signal) => {
-    if (active >= READ_CONCURRENCY) await new Promise<void>(resolve => waiting.push(resolve));
-    else active++;
-    try { return await runner(args, signal); }
+    await new Promise<void>((resolve, reject) => {
+      const cancel = () => {
+        const index = waiting.indexOf(grant);
+        if (index >= 0) waiting.splice(index, 1);
+        reject(signal?.reason ?? new Error('GitHub read aborted'));
+      };
+      const grant = () => {
+        signal?.removeEventListener('abort', cancel);
+        resolve();
+      };
+      if (signal?.aborted) { cancel(); return; }
+      if (active < READ_CONCURRENCY) { active++; resolve(); return; }
+      waiting.push(grant);
+      signal?.addEventListener('abort', cancel, { once: true });
+    });
+    try {
+      signal?.throwIfAborted();
+      return await read(args, signal);
+    }
     finally {
       const next = waiting.shift();
       if (next) next(); // Transfer this slot to the next read.
@@ -44,7 +61,7 @@ export async function readPRsAndCI(repositories: string[], runner: Runner = ghRu
   for (const repository of sorted) {
     if (!/^(?!\.{1,2}\/)[\w.-]+\/(?!\.{1,2}$)[\w.-]+$/.test(repository)) throw new Error('Invalid repository');
   }
-  const read = boundedRunner(withDeadline(runner));
+  const read = boundedRunner(runner);
   const results = await mapRepositories(sorted,async repository => {
     const ci: RepositoryCI[] = [];
     const [owner, name] = repository.split('/') as [string, string];
