@@ -83,22 +83,30 @@ ${marker}
 </div>`;
 }
 
+// Project-level risk, shown once above the waiting band. Only AT_RISK and OFF_TRACK
+// render; ON_TRACK or no update read renders nothing, so no status word is invented.
+const PROJECT_RISK: Record<string, string> = { AT_RISK: 'At risk', OFF_TRACK: 'Off track' };
+function projectStatus(model: Overview): string {
+  const latest = model.latestProjectStatus;
+  const word = latest ? PROJECT_RISK[latest.status] : undefined;
+  if (!latest || !word) return '';
+  return `<div class="project-status"><p class="project-status__inner">${stateBadge('risk', '', `Project status: ${word}`)}
+<span class="project-status__facts">latest project update ${escapeHtml(dateOnly(latest.createdAt))}</span></p></div>`;
+}
+
 // Label the earliest date by its source: an item Target or a milestone dueOn.
+// Milestones are at risk only through dates, so a card always has one.
 function deadline(date: string | null, kind: 'target' | 'dueOn' | null): string {
-  if (!date || !kind) return 'Date not set';
-  return `${kind === 'target' ? 'Target' : 'dueOn'} ${escapeHtml(dateOnly(date))}`;
+  return date && kind ? ` <span>${kind === 'target' ? 'Target' : 'dueOn'} ${escapeHtml(dateOnly(date))}</span>` : '';
 }
 
 function risk(model: Overview): string {
   const items = model.milestonesAtRisk.map(m => {
-    const status = m.projectStatus
-      ? `Project status update: ${escapeHtml(m.projectStatus)}`
-      : 'Project status: no status update read';
     const reasons = m.reasons.map(r => `<li>${escapeHtml(r)}</li>`).join('');
     const links = m.items.map(i => `<li>${link(i.url, `${shortName(i.repository)}#${i.number}`)}</li>`).join('');
     return `<li class="milestone">
 <p class="milestone__head">${stateBadge('risk')} <strong class="milestone__title">${escapeHtml(m.title)}</strong></p>
-<p class="milestone__facts"><span>${escapeHtml(shortName(m.repository))}</span> <span>${deadline(m.targetDate, m.deadlineKind)}</span> <span>${status}</span> <span class="milestone__read">${escapeHtml(model.readAt)}</span></p>
+<p class="milestone__facts"><span>${escapeHtml(shortName(m.repository))}</span>${deadline(m.targetDate, m.deadlineKind)} <span class="milestone__read">${escapeHtml(model.readAt)}</span></p>
 <ul class="milestone__reasons" aria-label="Reasons">${reasons}</ul>
 <ul class="milestone__items" aria-label="Open items">${links}</ul>
 </li>`;
@@ -206,7 +214,7 @@ ${ci ? `<ul class="health__list">${ci}</ul>` : '<p class="empty">No repository r
 export function renderOverviewPage(model: Overview, options: RenderOptions = {}): string {
   const now = options.now ?? new Date();
   const filters = resolveFilters(model, options.filters);
-  return document(`${band(model, now)}
+  return document(`${projectStatus(model)}${band(model, now)}
 <div class="page">
 ${intro(model, options.sample ?? false)}
 <div class="layout">

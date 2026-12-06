@@ -80,6 +80,18 @@ button { cursor: pointer; font-weight: 600; }
 .band__facts { display: flex; flex-wrap: wrap; gap: var(--ft-space-1) var(--ft-space-3); }
 .band__drafts, .band__over { font-size: 1rem; color: var(--ft-fg-muted); }
 .band__over { color: var(--ft-fg); font-weight: 600; }
+/* Project-level status, once, above the band. Only AT_RISK and OFF_TRACK render it. */
+.project-status { border-bottom: 1px solid var(--ft-line-control); }
+.project-status__inner {
+  max-width: 96rem;
+  margin: 0 auto;
+  padding: var(--ft-space-2) var(--ft-space-6);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ft-space-1) var(--ft-space-3);
+}
+.project-status__facts { color: var(--ft-fg-muted); }
 .meter { display: inline-flex; gap: 2px; }
 .meter__cell {
   width: 12px;

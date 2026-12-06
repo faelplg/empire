@@ -72,8 +72,9 @@ test('band is the first landmark and milestones at risk come before the columns'
   expect(facts).not.toContain('Target');
   expect(text(milestone)).toContain('At risk');
   expect(milestone).toContain('data-shape="risk"');
-  expect(text(milestone)).not.toContain('Project-level update:');
-  expect(text(milestone)).toContain('Project status update: AT_RISK');
+  // The project status lives in its banner, never on a milestone card.
+  expect(text(milestone)).not.toMatch(/Project-level update|Project status|AT_RISK|Off track/);
+  expect(body.indexOf('<div class="project-status"')).toBeLessThan(body.indexOf('<header class="band"'));
   // Every milestone card carries the read time, including a second milestone.
   const two = { ...snapshot, items: [...snapshot.items, { ...snapshot.items[0]!, id: 'm2', repository: 'faelplg/empire',
     url: 'https://github.com/faelplg/empire/issues/9', milestone: { title: 'empire v0.1', dueOn: null } }] };
@@ -112,6 +113,57 @@ test('an undated milestone is not at risk through the project update', () => {
   expect(html).toContain('No milestone at risk.');
   expect(html).not.toContain('undated');
   expect(html).not.toContain('Date not set');
+});
+
+const banners = (html: string) => html.split('<div class="project-status"').length - 1;
+const update = (status: 'AT_RISK' | 'OFF_TRACK' | 'ON_TRACK') => ({ ...snapshot.statusUpdates[0]!, status });
+const far = (s: Snapshot): Snapshot => ({ ...s, items: s.items.map(i => ({ ...i, target: i.target ? '2027-06-30' : null,
+  milestone: i.milestone ? { ...i.milestone, dueOn: i.milestone.dueOn ? '2027-06-30T00:00:00Z' : null } : null })) });
+
+test('an AT_RISK project with only far milestones shows the banner once and no milestone card', () => {
+  const html = page(far({ ...snapshot, statusUpdates: [update('AT_RISK')] }));
+  expect(banners(html)).toBe(1);
+  const banner = html.slice(html.indexOf('<div class="project-status"'), html.indexOf('<header class="band"'));
+  expect(text(banner)).toContain('Project status: At risk');
+  expect(banner).toContain('data-shape="risk"');
+  expect(html.split('Project status: At risk').length - 1).toBe(1);
+  const risk = section(html, 'risk');
+  expect(risk).not.toContain('<li class="milestone">');
+  expect(text(risk)).toContain('No milestone at risk.');
+  expect(text(risk)).not.toMatch(/At risk|AT_RISK|Project/);
+  // The waiting band keeps its text and stays the first landmark.
+  expect(text(bandOf(html))).toContain('Waiting on Rafael: 2 of 3 PRs');
+  expect(html.indexOf('<header class="band"')).toBeLessThan(html.indexOf('<main'));
+});
+
+test('a milestone with a tight Target or dueOn is still at risk with its date reason', () => {
+  for (const statusUpdates of [[update('ON_TRACK')], [update('AT_RISK')], []]) {
+    const s = far({ ...snapshot, statusUpdates });
+    const tight: Snapshot = { ...s, items: [...s.items,
+      { ...snapshot.items[0]!, id: 'tight-target', title: 'tight target', url: 'https://github.com/faelplg/empire/issues/40',
+        target: '2026-12-08', milestone: { title: 'target soon', dueOn: null } },
+      { ...snapshot.items[0]!, id: 'tight-due', title: 'tight due', url: 'https://github.com/faelplg/empire/issues/41',
+        target: null, milestone: { title: 'due soon', dueOn: '2026-12-09T00:00:00Z' } }] };
+    const cards = section(page(tight), 'risk').split('<li class="milestone">').slice(1).map(text);
+    expect(cards).toHaveLength(2);
+    expect(cards.find(c => c.includes('target soon'))).toMatch(/Target 2026-12-08.*due within 7 days/);
+    expect(cards.find(c => c.includes('due soon'))).toMatch(/dueOn 2026-12-09.*due within 7 days/);
+  }
+});
+
+test('OFF_TRACK shows the banner once; ON_TRACK and no update show no risk banner and no status word', () => {
+  const off = page({ ...snapshot, statusUpdates: [update('OFF_TRACK')] });
+  expect(banners(off)).toBe(1);
+  expect(text(off).split('Project status: Off track').length - 1).toBe(1);
+  expect(text(section(off, 'risk'))).not.toMatch(/Off track|OFF_TRACK/);
+  for (const statusUpdates of [[update('ON_TRACK')], []]) {
+    const html = page({ ...snapshot, statusUpdates });
+    expect(banners(html)).toBe(0);
+    expect(html).not.toMatch(/Project status|ON_TRACK|AT_RISK|OFF_TRACK|on track|off track/i);
+  }
+  // Only the latest update counts: an older AT_RISK under a newer ON_TRACK shows nothing.
+  const newer = page({ ...snapshot, statusUpdates: [update('AT_RISK'), { ...update('ON_TRACK'), createdAt: '2026-12-05T12:00:00Z' }] });
+  expect(banners(newer)).toBe(0);
 });
 
 test('a milestone without a status update read never invents a project status', () => {
