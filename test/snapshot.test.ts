@@ -18,3 +18,9 @@ test('validates recorded live reader output without contacting GitHub', async ()
   expect(snapshot.ci.some(c => c.repository === 'faelplg/faelplg.github.io' && c.defaultBranch === 'master')).toBe(true);
   expect(snapshot.statusUpdates.length).toBeGreaterThan(0);
 });
+test('rejects completed CI with a null URL or default branch', () => {
+  for (const field of ['url','defaultBranch'] as const) {
+    const s = structuredClone(fixture); s.ci[0]!.status = 'completed'; s.ci[0]![field] = null;
+    expect(() => schema.parseSnapshot(s)).toThrow('Incomplete CI');
+  }
+});

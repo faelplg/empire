@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { currentWave, milestonesAtRisk, queue, staleItems } from '../src/projections';
+import { currentWave, milestonesAtRisk, queue, staleItems, deadlineTime } from '../src/projections';
 import { parseSnapshot } from '../src/snapshot';
 import raw from '../fixtures/snapshot.json';
 import expected from '../fixtures/projections.json';
@@ -38,4 +38,40 @@ test('stale uses Status timestamp, strict five-day boundary and excludes review'
   s.items[2]!.status_changed_at = null;
   expect(staleItems(s,now)).toEqual([]);
   expect(JSON.stringify(staleItems(snapshot,now))).not.toContain('holder');
+});
+test('date-only targets expire at the end of their Sao Paulo calendar day', () => {
+  const s = structuredClone(snapshot); s.statusUpdates = [];
+  s.items = [{...s.items[0]!,milestone:null,target:'2026-12-05'}];
+  const evening = new Date('2026-12-06T02:59:59.999Z');
+  expect(milestonesAtRisk(s,evening)[0]?.reasons).toContain('Target 2026-12-05: due within 7 days');
+  expect(milestonesAtRisk(s,new Date('2026-12-06T03:00:00Z'))[0]?.reasons).toContain('Target 2026-12-05: overdue');
+  s.items[0]!.target = '2026-12-04';
+  expect(milestonesAtRisk(s,new Date('2026-12-05T18:00:00Z'))[0]?.reasons).toContain('Target 2026-12-04: overdue');
+});
+test('date-only milestone deadlines use local end-of-day; full timestamps remain exact', () => {
+  const s = structuredClone(snapshot); s.statusUpdates = [];
+  s.items = [{...s.items[0]!,target:null,milestone:{title:'dated',dueOn:'2026-12-05'}}];
+  expect(milestonesAtRisk(s,now)[0]?.reasons).toContain('milestone dueOn 2026-12-05: due within 7 days');
+  s.items[0]!.milestone!.dueOn = '2026-12-05T00:00:00Z';
+  expect(milestonesAtRisk(s,now)[0]?.reasons).toContain('milestone dueOn 2026-12-05T00:00:00Z: overdue');
+});
+test('orders multiple milestones by deadline including mixed date-only and exact timestamps', () => {
+  const s = structuredClone(snapshot); s.statusUpdates = [];
+  s.items = [
+    {...s.items[0]!,id:'late',target:'2026-12-07',milestone:{title:'late',dueOn:null}},
+    {...s.items[0]!,id:'early',target:'2026-12-06',milestone:{title:'early',dueOn:null}},
+    {...s.items[0]!,id:'middle',target:null,milestone:{title:'middle',dueOn:'2026-12-07T01:00:00Z'}},
+  ];
+  expect(milestonesAtRisk(s,now).map(m => m.title)).toEqual(['early','middle','late']);
+});
+test('orders stale items by different Status ages, oldest first', () => {
+  const s = structuredClone(snapshot);
+  s.items = [6,10,8].map(days => ({...s.items[0]!,id:String(days),status_changed_at:new Date(now.getTime()-days*86400000).toISOString()}));
+  expect(staleItems(s,now).map(s => ({id:s.item.id,days:s.days}))).toEqual([
+    {id:'10',days:10},{id:'8',days:8},{id:'6',days:6},
+  ]);
+});
+test('deadline helper maps date-only values to Sao Paulo end-of-day and preserves ISO instants', () => {
+  expect(deadlineTime('2026-12-05')).toBe(Date.parse('2026-12-06T02:59:59.999Z'));
+  expect(deadlineTime('2026-12-05T10:15:00Z')).toBe(Date.parse('2026-12-05T10:15:00Z'));
 });

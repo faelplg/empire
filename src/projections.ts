@@ -1,6 +1,11 @@
 import type { Snapshot, BoardItem } from './snapshot';
 const DAY = 86_400_000;
 export const RISK_HORIZON_DAYS = 7;
+// Date-only deadlines expire at 23:59:59.999 in Sao Paulo (UTC-3, no DST).
+// Full timestamps retain the exact instant supplied by GitHub.
+export function deadlineTime(value: string): number {
+  return Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T23:59:59.999-03:00` : value);
+}
 export function currentWave(snapshot: Snapshot) {
   const open = snapshot.items.filter(i => i.state === 'OPEN');
   return {
@@ -21,13 +26,13 @@ export function milestonesAtRisk(snapshot: Snapshot, now: Date) {
   }
   return [...groups.values()].flatMap(group => {
     const dates = group.items.flatMap(i => [i.target, i.milestone?.dueOn ?? null]).filter((d): d is string => d !== null)
-      .toSorted((a,b) => Date.parse(a) - Date.parse(b));
+      .toSorted((a,b) => deadlineTime(a) - deadlineTime(b));
     const targetDate = dates[0] ?? null;
     const reasons: string[] = [];
     for (const item of group.items) {
       for (const [label, date] of [['Target',item.target],['milestone dueOn',item.milestone?.dueOn]] as const) {
-        if (date && Date.parse(date) <= now.getTime() + RISK_HORIZON_DAYS * DAY) {
-          reasons.push(`${label} ${date}: ${Date.parse(date) < now.getTime() ? 'overdue' : 'due within 7 days'}`);
+        if (date && deadlineTime(date) <= now.getTime() + RISK_HORIZON_DAYS * DAY) {
+          reasons.push(`${label} ${date}: ${deadlineTime(date) < now.getTime() ? 'overdue' : 'due within 7 days'}`);
         }
       }
     }
@@ -36,7 +41,7 @@ export function milestonesAtRisk(snapshot: Snapshot, now: Date) {
     if (!latest) reasons.push('no status update read');
     return [{ repository: group.repository, title: group.title, targetDate, reasons: [...new Set(reasons)],
       projectStatus: latest?.status ?? null, items: group.items }];
-  }).toSorted((a,b) => (a.targetDate ? Date.parse(a.targetDate) : Infinity) - (b.targetDate ? Date.parse(b.targetDate) : Infinity));
+  }).toSorted((a,b) => (a.targetDate ? deadlineTime(a.targetDate) : Infinity) - (b.targetDate ? deadlineTime(b.targetDate) : Infinity));
 }
 export function queue(snapshot: Snapshot) {
   return { prs: snapshot.prs, items: snapshot.items.filter(i => i.state === 'OPEN' && i.status === 'Em review') };

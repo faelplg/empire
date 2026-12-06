@@ -7,7 +7,7 @@ import raw from '../fixtures/snapshot.json';
 const snapshot = parseSnapshot(raw);
 const req = (path: string, method = 'GET') => new Request(`http://127.0.0.1${path}`,{method});
 test('refuses all non-loopback hosts before listening', () => {
-  for (const host of ['0.0.0.0','192.168.1.2','example.com','127.0.0.1.evil','']) expect(() => startServer({host,port:0})).toThrow('loopback');
+  for (const host of ['::','[::1]','0.0.0.0','192.168.1.2','example.com','127.0.0.1.evil','']) expect(() => startServer({host,port:0})).toThrow('loopback');
   for (const host of ['127.0.0.1','::1','localhost']) expect(() => assertLoopback(host)).not.toThrow();
 });
 test('every write method returns 405 without reading data', async () => {
@@ -60,7 +60,7 @@ test('repository contains no token-looking values', async () => {
   await scan(new URL('..',import.meta.url).pathname);
 });
 test('loopback address validator rejects wildcard and LAN hosts', () => {
-  for (const host of ['0.0.0.0','192.168.1.2','example.com']) expect(() => assertLoopback(host)).toThrow();
+  for (const host of ['::','[::1]','0.0.0.0','192.168.1.2','example.com','127.0.0.1.evil','']) expect(() => assertLoopback(host)).toThrow();
 });
 test('incomplete collector result is refused and retried', async () => {
   let calls = 0;
