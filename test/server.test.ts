@@ -24,7 +24,7 @@ test('serves real loopback HTTP snapshot, overview, health and HEAD', async () =
   try {
     const base = `http://127.0.0.1:${server.port}`;
     expect(await (await fetch(`${base}/api/snapshot`)).json()).toEqual(raw);
-    expect((await (await fetch(`${base}/api/projections`)).json() as any).waitingOnRafael.n).toBe(1);
+    expect((await (await fetch(`${base}/api/projections`)).json() as any).waitingOnRafael.n).toBe(2);
     expect(await (await fetch(`${base}/health`)).json()).toEqual({status:'ok'});
     expect(await (await fetch(`${base}/api/snapshot`,{method:'HEAD'})).text()).toBe('');
     expect((await fetch(`${base}/unknown`)).status).toBe(404);
@@ -82,7 +82,7 @@ test('slow snapshot routes survive a one-second idle timeout and share startup r
       const responses = await Promise.all(['/api/snapshot','/api/projections','/api/refresh'].map(path => fetch(`${base}${path}`)));
       for (const response of responses) expect(response.status).toBe(200);
       expect(await responses[0]!.json()).toEqual(raw);
-      expect((await responses[1]!.json() as {waitingOnRafael:{n:number}}).waitingOnRafael.n).toBe(1);
+      expect((await responses[1]!.json() as {waitingOnRafael:{n:number}}).waitingOnRafael.n).toBe(2);
       expect(await responses[2]!.json()).toEqual(raw);
       expect(calls).toBe(1);
     } finally { server.stop(true); }

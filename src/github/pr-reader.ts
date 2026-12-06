@@ -1,7 +1,7 @@
 import { graphql, ghRunner, withDeadline, pages, PAGE, type Connection, type Runner } from './client';
 import type { PullRequest, RepositoryCI } from '../snapshot';
 export const CAP = 3;
-export const DRAFTS_COUNT_TOWARD_CAP: boolean = false;
+export const DRAFTS_COUNT_TOWARD_CAP: boolean = true;
 export function waitingOnRafael(prs: PullRequest[]) {
   const counted = prs.filter(p => DRAFTS_COUNT_TOWARD_CAP || !p.isDraft)
     .toSorted((a,b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.url.localeCompare(b.url));

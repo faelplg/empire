@@ -5,7 +5,7 @@ import raw from '../fixtures/snapshot.json';
 import expected from '../fixtures/projections.json';
 test('overview composes queue, risk first, wave and source-labelled health without Demerzel', () => {
   const s = parseSnapshot(raw); const overview = buildOverview(s,new Date(expected.now));
-  expect(overview.waitingOnRafael).toMatchObject({n:1,cap:3,draftCount:1});
+  expect(overview.waitingOnRafael).toMatchObject({n:2,cap:3,draftCount:1});
   expect(overview.waitingOnRafael.oldest?.number).toBe(7);
   expect(overview.milestonesAtRisk[0]?.title).toBe(expected.risk.title);
   expect(overview.now.map(i => i.id)).toEqual(expected.wave.now);

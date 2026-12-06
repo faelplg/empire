@@ -4,17 +4,17 @@ import { parseSnapshot } from '../src/snapshot';
 import snapshot from '../fixtures/snapshot.json';
 import fixture from '../fixtures/pr-reader.json';
 const prs = parseSnapshot(snapshot).prs;
-test('cap below, equal, above and drafts listed separately; oldest excludes drafts', () => {
-  expect(waitingOnRafael(prs).n).toBe(1); expect(waitingOnRafael(prs).draftCount).toBe(1);
+test('cap below, equal and above includes drafts; oldest may be a draft', () => {
+  expect(waitingOnRafael(prs).n).toBe(2); expect(waitingOnRafael(prs).draftCount).toBe(1);
   expect(waitingOnRafael(prs).prs).toHaveLength(2);
   const olderDraft = {...prs[1]!,createdAt:'2020-01-01T00:00:00Z'};
-  expect(waitingOnRafael([olderDraft,prs[0]!]).oldest?.number).toBe(7);
-  const ready = Array.from({length:3}, (_,i) => ({...prs[0]!, number:i+1}));
+  expect(waitingOnRafael([olderDraft,prs[0]!]).oldest?.number).toBe(olderDraft.number);
+  const ready = Array.from({length:3}, (_,i) => ({...prs[0]!, number:i+1, isDraft:i === 0}));
   expect(waitingOnRafael(ready).n).toBe(3); expect(waitingOnRafael(ready).cap).toBe(3);
   expect(waitingOnRafael([...ready, ready[0]!]).n).toBe(4);
-  expect(waitingOnRafael(prs.map(p => ({...p,isDraft:true}))).oldest).toBeNull();
+  expect(waitingOnRafael(prs.map(p => ({...p,isDraft:true}))).oldest).not.toBeNull();
 });
-test('uses master default branch, paginates PRs and threads, isolates Actions failure', async () => {
+test('AC11: uses API default branch master, never main, and isolates Actions failure', async () => {
   const calls: string[] = []; const cursors: string[] = [];
   const result = await readPRsAndCI(['faelplg/faelplg.github.io','faelplg/empire'], async args => {
     const query = args.find(a => a.startsWith('query='));
@@ -96,3 +96,24 @@ test('reads four repositories at a time with at most four runner calls and stabl
   expect(result.prs.map(pr => `${pr.repository}#${pr.number}`)).toEqual(sorted.flatMap(repo => [`${repo}#7`,`${repo}#8`]));
   expect(result.prs.every(pr => pr.openThreads === 1)).toBe(true);
 });
+
+for (const failure of ['throws', 'missing branch']) {
+  test(`AC11: default_branch lookup ${failure} makes only that repo unavailable without guessing a branch`, async () => {
+    const actions: string[] = [];
+    const result = await readPRsAndCI(['owner/broken','owner/healthy'], async args => {
+      if (args.includes('graphql')) return {data:{repository:{pullRequests:{nodes:[],pageInfo:{hasNextPage:false,endCursor:null}}}}};
+      const endpoint = args.at(-1)!;
+      if (endpoint.includes('/actions/')) { actions.push(endpoint); return fixture.runs; }
+      if (endpoint.endsWith('/broken')) {
+        if (failure === 'throws') throw new Error('Metadata unavailable');
+        return {};
+      }
+      return {default_branch:'master'};
+    });
+    expect(result.ci.find(ci => ci.repository === 'owner/broken')).toEqual({
+      repository:'owner/broken',defaultBranch:null,conclusion:null,status:'unavailable',url:null,
+    });
+    expect(result.ci.find(ci => ci.repository === 'owner/healthy')?.conclusion).toBe('success');
+    expect(actions).toEqual(['/repos/owner/healthy/actions/runs?branch=master&per_page=1']);
+  });
+}
