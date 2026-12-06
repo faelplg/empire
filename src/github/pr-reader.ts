@@ -1,4 +1,4 @@
-import { graphql, ghRunner, pages, PAGE, type Connection, type Runner } from './client';
+import { graphql, ghRunner, withDeadline, pages, PAGE, type Connection, type Runner } from './client';
 import type { PullRequest, RepositoryCI } from '../snapshot';
 export const CAP = 3;
 export const DRAFTS_COUNT_TOWARD_CAP: boolean = false;
@@ -28,10 +28,10 @@ async function mapRepositories<T>(repositories: string[], read: (repository: str
 function boundedRunner(runner: Runner): Runner {
   let active = 0;
   const waiting: (() => void)[] = [];
-  return async args => {
+  return async (args, signal) => {
     if (active >= READ_CONCURRENCY) await new Promise<void>(resolve => waiting.push(resolve));
     else active++;
-    try { return await runner(args); }
+    try { return await runner(args, signal); }
     finally {
       const next = waiting.shift();
       if (next) next(); // Transfer this slot to the next read.
@@ -44,7 +44,7 @@ export async function readPRsAndCI(repositories: string[], runner: Runner = ghRu
   for (const repository of sorted) {
     if (!/^(?!\.{1,2}\/)[\w.-]+\/(?!\.{1,2}$)[\w.-]+$/.test(repository)) throw new Error('Invalid repository');
   }
-  const read = boundedRunner(runner);
+  const read = boundedRunner(withDeadline(runner));
   const results = await mapRepositories(sorted,async repository => {
     const ci: RepositoryCI[] = [];
     const [owner, name] = repository.split('/') as [string, string];

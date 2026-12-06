@@ -1,11 +1,34 @@
-export type Runner = (args: string[]) => Promise<unknown>;
-export const ghRunner: Runner = async args => {
+export type Runner = (args: string[], signal?: AbortSignal) => Promise<unknown>;
+export const READ_DEADLINE_MS = 30_000;
+export function withDeadline(runner: Runner, ms = READ_DEADLINE_MS): Runner {
+  return async (args, signal) => {
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    signal?.addEventListener('abort', abort, { once: true });
+    if (signal?.aborted) abort();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        controller.abort();
+        reject(new Error('GitHub read timed out'));
+      }, ms);
+    });
+    try { return await Promise.race([runner(args, controller.signal), deadline]); }
+    finally { clearTimeout(timer); signal?.removeEventListener('abort', abort); }
+  };
+}
+export const ghRunner: Runner = withDeadline(async (args, signal) => {
   const child = Bun.spawn(['gh', ...args], { stdout: 'pipe', stderr: 'pipe' });
-  const [output, , exit] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
-  if (exit !== 0) throw new Error('GitHub read failed');
-  return JSON.parse(output);
-};
-export async function graphql<T>(runner: Runner, document: string, variables: Record<string, string | null> = {}): Promise<T> {
+  const kill = () => { child.kill('SIGKILL'); };
+  signal?.addEventListener('abort', kill, { once: true });
+  if (signal?.aborted) kill();
+  try {
+    const [output, , exit] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
+    if (exit !== 0) throw new Error('GitHub read failed');
+    return JSON.parse(output);
+  } finally { signal?.removeEventListener('abort', kill); }
+});
+export async function graphql<T>(runner: Runner, document: string, variables: Record<string, string | null> = {}, deadlineMs = READ_DEADLINE_MS): Promise<T> {
   for (const key of Object.keys(variables)) {
     if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) || ['query','operationName','variables','extensions'].includes(key)) {
       throw new Error('Invalid or reserved GraphQL variable name');
@@ -16,7 +39,7 @@ export async function graphql<T>(runner: Runner, document: string, variables: Re
   if (/\b(?:mutation|subscription)\b/i.test(tokens)) throw new Error('Only GraphQL queries are allowed');
   const args = ['api', 'graphql', '-f', `query=${document}`];
   for (const [key, value] of Object.entries(variables)) if (value !== null) args.push('-f', `${key}=${value}`);
-  const response = await runner(args) as { data?: T; errors?: unknown[] };
+  const response = await withDeadline(runner, deadlineMs)(args) as { data?: T; errors?: unknown[] };
   if (response.errors?.length || !response.data) throw new Error('GraphQL read failed');
   return response.data;
 }

@@ -2,11 +2,11 @@ import { parseSnapshot, type Snapshot } from './snapshot';
 import { readProject } from './github/project-reader';
 import { readPRsAndCI } from './github/pr-reader';
 import { buildOverview } from './overview';
-import { ghRunner, type Runner } from './github/client';
+import { ghRunner, withDeadline, READ_DEADLINE_MS, type Runner } from './github/client';
 import { renderOverviewPage, renderErrorPage } from './ui/render';
 import { STYLESHEET } from './ui/assets';
-export const POLL_INTERVAL_MS = 60_000;
-export async function collectSnapshot(runner: Runner = ghRunner): Promise<Snapshot> {
+export async function collectSnapshot(runner: Runner = ghRunner, deadlineMs = READ_DEADLINE_MS): Promise<Snapshot> {
+  runner = withDeadline(runner, deadlineMs);
   const project = await readProject(runner);
   const repos = await readPRsAndCI(project.repositories, runner);
   return parseSnapshot({ readAt: new Date().toISOString(), items: project.items, statusUpdates: project.statusUpdates, ...repos });
@@ -14,17 +14,15 @@ export async function collectSnapshot(runner: Runner = ghRunner): Promise<Snapsh
 export function assertLoopback(host: string) {
   if (!['127.0.0.1','::1','localhost'].includes(host)) throw new Error('Only loopback hosts are allowed');
 }
-// Focused clients send ?focused=1; reread at most once per 60 seconds.
-// Clients stop polling on blur or when hidden; the server has no background timer.
 const SNAPSHOT_ROUTES = ['/', '/api/snapshot', '/api/projections', '/api/refresh'];
 // The overview page runs no script; this policy also blocks any injected one.
 const HTML_POLICY = "default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 export function createHandler(load: () => Promise<Snapshot> = collectSnapshot, clock: () => Date = () => new Date(),
   ui: { sample?: boolean } = {}) {
-  let cached: Snapshot | undefined; let refreshedAt = 0; let pending: Promise<Snapshot> | undefined;
+  let cached: Snapshot | undefined; let pending: Promise<Snapshot> | undefined;
   async function refresh() {
     if (!pending) pending = (async () => {
-      const snapshot = parseSnapshot(await load()); cached = snapshot; refreshedAt = clock().getTime(); return snapshot;
+      const snapshot = parseSnapshot(await load()); cached = snapshot; return snapshot;
     })().finally(() => { pending = undefined; });
     return pending;
   }
@@ -44,9 +42,8 @@ export function createHandler(load: () => Promise<Snapshot> = collectSnapshot, c
     if (!SNAPSHOT_ROUTES.includes(url.pathname)) return json({ error: 'Not found' },404);
     const page = url.pathname === '/';
     try {
-      const focused = url.searchParams.get('focused') === '1';
       const explicit = url.pathname === '/api/refresh' || (page && url.searchParams.get('refresh') === '1');
-      if (!cached || explicit || (focused && clock().getTime()-refreshedAt >= POLL_INTERVAL_MS)) await refresh();
+      if (!cached || explicit) await refresh();
       if (page) {
         const now = clock();
         return html(renderOverviewPage(buildOverview(cached!, now), { now, sample: ui.sample ?? false,

@@ -1,7 +1,7 @@
 import { test, expect, spyOn } from 'bun:test';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { createHandler, startServer, assertLoopback, POLL_INTERVAL_MS } from '../src/server';
+import { createHandler, startServer, assertLoopback, collectSnapshot } from '../src/server';
 import { parseSnapshot } from '../src/snapshot';
 import raw from '../fixtures/snapshot.json';
 const snapshot = parseSnapshot(raw);
@@ -30,14 +30,15 @@ test('serves real loopback HTTP snapshot, overview, health and HEAD', async () =
     expect((await fetch(`${base}/unknown`)).status).toBe(404);
   } finally { server.stop(true); }
 });
-test('focused hint polls at most once per minute; background stays cached; explicit refresh rereads', async () => {
+test('cached reads ignore focused hints until explicit refresh', async () => {
   let calls = 0; let now = 0;
   const handle = createHandler(async () => { calls++; return snapshot; },() => new Date(now));
   await handle(req('/api/snapshot')); expect(calls).toBe(1);
-  now += POLL_INTERVAL_MS; await handle(req('/api/snapshot')); expect(calls).toBe(1);
-  await handle(req('/api/snapshot?focused=1')); expect(calls).toBe(2);
-  await handle(req('/api/snapshot?focused=1')); expect(calls).toBe(2);
-  await handle(req('/api/refresh')); expect(calls).toBe(3);
+  now += 120_000; await handle(req('/api/snapshot')); expect(calls).toBe(1);
+  await handle(req('/api/snapshot?focused=1')); expect(calls).toBe(1);
+  await handle(req('/api/snapshot?focused=1')); expect(calls).toBe(1);
+  await handle(req('/api/refresh')); expect(calls).toBe(2);
+  await handle(req('/?refresh=1')); expect(calls).toBe(3);
 });
 test('concurrent reads share refresh; failures retry and never publish partial snapshots', async () => {
   let calls = 0;
@@ -115,3 +116,42 @@ test('startup read failure logs only a safe message and the next request retries
     expect(calls).toBe(2);
   } finally { server.stop(true); logger.mockRestore(); }
 });
+
+test('collector deadline returns 502 for a hung runner, shares failure and clears pending for retry', async () => {
+  let hanging = true; let calls = 0;
+  const end = {nodes:[],pageInfo:{hasNextPage:false,endCursor:null}};
+  const handle = createHandler(() => collectSnapshot(async () => {
+    calls++;
+    if (hanging) return new Promise(() => {});
+    return {data:{user:{projectV2:{items:end,statusUpdates:end}}}};
+  }, 75));
+  const started = performance.now();
+  const failed = await Promise.all([handle(req('/api/snapshot')),handle(req('/api/refresh'))]);
+  expect(failed.map(response => response.status)).toEqual([502,502]);
+  expect(calls).toBe(1);
+  expect(performance.now() - started).toBeLessThan(500);
+  hanging = false;
+  const recovered = await handle(req('/api/snapshot'));
+  expect(recovered.status).toBe(200);
+  expect((await recovered.json() as {items:unknown[]}).items).toEqual([]);
+  expect(calls).toBe(3);
+}, 1000);
+
+test('collector bounds injected REST reads and marks timed-out CI unavailable', async () => {
+  const end = {nodes:[],pageInfo:{hasNextPage:false,endCursor:null}};
+  const {default:itemFixture} = await import('../fixtures/project.json');
+  const item = {...itemFixture.itemPages[0]!.nodes[0]!,links:null};
+  const calls: string[] = [];
+  const started = performance.now();
+  const result = await collectSnapshot(async args => {
+    const query = args.find(arg => arg.startsWith('query='));
+    if (query?.includes('statusUpdates(first:')) return {data:{user:{projectV2:{statusUpdates:end}}}};
+    if (query?.includes('projectV2(number:')) return {data:{user:{projectV2:{items:{...end,nodes:[item]}}}}};
+    if (query) return {data:{repository:{pullRequests:end}}};
+    calls.push(args.at(-1)!);
+    return new Promise(() => {});
+  }, 75);
+  expect(result.ci).toEqual([{repository:'faelplg/radiant',defaultBranch:null,conclusion:null,status:'unavailable',url:null}]);
+  expect(calls).toEqual(['/repos/faelplg/radiant']);
+  expect(performance.now() - started).toBeLessThan(500);
+}, 1000);

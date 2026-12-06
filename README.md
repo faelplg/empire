@@ -31,11 +31,11 @@ columns and the Health panel. Times are Brasilia time.
 Delivery-state colors are temporary values in `src/ui/tokens.css` until the
 fael.tech delivery-state tokens land on design-systems main (AC10, faelplg/design-systems#103).
 
-## Focused polling
+## Freshness
 
-Clients send `?focused=1` while focused and visible, polling every 60 seconds.
-The server rereads at most once per 60 seconds for that hint and has no timer.
-Stop polling on blur or when hidden; manual `/api/refresh` always rereads.
+Freshness is on demand: use Refresh (`/?refresh=1`) or GET `/api/refresh`
+to reread GitHub. Other reads use the shared snapshot cache. There is no
+client polling or background refresh timer.
 
 ## Test
 
