@@ -12,6 +12,8 @@ export async function collectSnapshot(runner: Runner = ghRunner): Promise<Snapsh
 export function assertLoopback(host: string) {
   if (!['127.0.0.1','::1','localhost'].includes(host)) throw new Error('Only loopback hosts are allowed');
 }
+// Focused clients send ?focused=1; reread at most once per 60 seconds.
+// Clients stop polling on blur or when hidden; the server has no background timer.
 export function createHandler(load: () => Promise<Snapshot> = collectSnapshot, clock: () => Date = () => new Date()) {
   let cached: Snapshot | undefined; let refreshedAt = 0; let pending: Promise<Snapshot> | undefined;
   async function refresh() {
