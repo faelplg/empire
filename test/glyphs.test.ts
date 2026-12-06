@@ -1,6 +1,7 @@
 // Meaning is never color alone (WCAG 1.4.1, Cdo slice 1 criterion 3).
 import { test, expect } from 'bun:test';
-import { STATES, STATE_ORDER, glyph } from '../src/ui/states';
+import { STATES, STATE_ORDER, glyph, queueMarker } from '../src/ui/states';
+import { canonicalGeometry } from './support/geometry';
 import { renderOverviewPage, stateBadge } from '../src/ui/render';
 import { buildOverview } from '../src/overview';
 import { parseSnapshot } from '../src/snapshot';
@@ -13,13 +14,30 @@ const legend = html.slice(html.indexOf('<ul class="legend">'), html.indexOf('</u
 const rendered = [...legend.matchAll(/<span class="state state--([\w-]+)"><svg[^>]*>([\s\S]*?)<\/svg><span class="state__word">([^<]+)<\/span>/g)]
   .map(m => ({ key: m[1]!, shape: m[2]!, word: m[3]! }));
 
-test('seven states, each with a unique word and a unique rendered glyph shape', () => {
+test('seven states, each with a unique word and a unique glyph geometry', () => {
   expect(rendered.map(r => r.key)).toEqual(STATE_ORDER);
   expect(new Set(rendered.map(r => r.word)).size).toBe(7);
-  expect(new Set(rendered.map(r => r.shape)).size).toBe(7);
-  // Geometry, not color: shapes carry no color of their own.
-  for (const r of rendered) expect(r.shape).not.toMatch(/#[0-9a-f]{3,6}|rgb\(/i);
+  expect(new Set(rendered.map(r => canonicalGeometry(r.shape))).size).toBe(7);
   expect(rendered.map(r => r.word)).toEqual(['In progress', 'In review', 'Waiting on Rafael', 'Stuck', 'At risk', 'CI red on main', 'Done']);
+});
+
+test('the neutral queue marker differs in geometry from all 7 state glyphs', () => {
+  const marker = canonicalGeometry(queueMarker());
+  for (const r of rendered) expect(canonicalGeometry(r.shape)).not.toBe(marker);
+});
+
+test('geometry comparison ignores whitespace, attribute order, number format and color', () => {
+  const risk = rendered.find(r => r.key === 'risk')!.shape;
+  const copy = `<path  fill="#FFD166"
+    d="M 8,1.50 15,14.5 H 1 Z" />`;
+  expect(canonicalGeometry(copy)).toBe(canonicalGeometry(risk));
+  const review = rendered.find(r => r.key === 'review')!.shape;
+  const reordered = `<path fill="red" d="M8 1.5a6.5 6.5 0 0 0 0 13z"/>
+    <circle stroke-width="1.5" r="5.75" stroke="#8AB4FF" cy="8" fill="none" cx="8.000"/>`;
+  expect(canonicalGeometry(reordered)).toBe(canonicalGeometry(review));
+  // A real change in geometry or in fill versus outline is still different.
+  expect(canonicalGeometry('<path d="M8 1.5 15 14H1z" fill="currentColor"/>')).not.toBe(canonicalGeometry(risk));
+  expect(canonicalGeometry('<path d="M8 1.5 15 14.5H1z" fill="none" stroke="currentColor"/>')).not.toBe(canonicalGeometry(risk));
 });
 
 test('color is never the only signal: every badge shows a visible word next to a hidden glyph', () => {
@@ -54,8 +72,8 @@ test('under grey, protanopia and deuteranopia the 7 states stay distinct by glyp
   const report: string[] = [];
   for (const theme of ['light', 'dark'] as Theme[]) for (const [name, matrix] of Object.entries(MATRICES)) {
     const simulated = rendered.map(r => ({ ...r, color: simulate(rgb(token(tokens, STATES[r.key as keyof typeof STATES].token, theme)), matrix) }));
-    // Identity comes from shape plus word, which no color simulation changes.
-    expect(new Set(simulated.map(s => `${s.shape}|${s.word}`)).size).toBe(7);
+    // Identity comes from geometry plus word, which no color simulation changes.
+    expect(new Set(simulated.map(s => `${canonicalGeometry(s.shape)}|${s.word}`)).size).toBe(7);
     // Each simulated glyph still reaches 3:1 on every surface, so the shape can be seen.
     for (const s of simulated) for (const surface of ['--ft-bg', '--ft-bg-raised', '--ft-bg-sunken']) {
       expect(contrast(s.color, simulate(rgb(token(tokens, surface, theme)), matrix))).toBeGreaterThanOrEqual(3);
