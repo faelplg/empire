@@ -58,3 +58,41 @@ test('rejects dot owner and repository segments before invoking runner', async (
   }
   expect(calls).toBe(0);
 });
+test('reads four repositories at a time with at most four runner calls and stable PR order', async () => {
+  const repositories = ['h','g','f','e','d','c','b','a'].map(name => `owner/${name}`);
+  let active = 0, peak = 0;
+  const activeThreads = new Map<string,number>(), peakThreads = new Map<string,number>();
+  const result = await readPRsAndCI(repositories,async args => {
+    active++; peak = Math.max(peak,active);
+    const query = args.find(a => a.startsWith('query='));
+    const id = args.find(a => a.startsWith('id='))?.slice(3);
+    const threadRepo = id?.split(':')[0];
+    if (threadRepo) {
+      const count = (activeThreads.get(threadRepo) ?? 0)+1;
+      activeThreads.set(threadRepo,count); peakThreads.set(threadRepo,Math.max(peakThreads.get(threadRepo) ?? 0,count));
+    }
+    try {
+      // The second PR finishes first; completion order must not reorder output.
+      await Bun.sleep(id?.endsWith(':7') ? 15 : 5);
+      const pageInfo = {hasNextPage:false,endCursor:null};
+      if (id) return {data:{node:{reviewThreads:{nodes:[{isResolved:false}],pageInfo}}}};
+      if (query) {
+        const name = args.find(a => a.startsWith('name='))!.slice(5);
+        return {data:{repository:{pullRequests:{nodes:[7,8].map(number => ({
+          ...fixture.prPages[number === 7 ? 0 : 1]!.nodes[0]!,id:`${name}:${number}`,
+        })),pageInfo}}}};
+      }
+      if (args.at(-1)!.includes('/actions/')) return fixture.runs;
+      return {default_branch:'main'};
+    } finally {
+      active--;
+      if (threadRepo) activeThreads.set(threadRepo,activeThreads.get(threadRepo)!-1);
+    }
+  });
+  const sorted = [...repositories].sort();
+  expect(peak).toBe(4); expect(active).toBe(0);
+  expect([...peakThreads.values()].some(n => n === 2)).toBe(true);
+  expect(result.ci.map(ci => ci.repository)).toEqual(sorted);
+  expect(result.prs.map(pr => `${pr.repository}#${pr.number}`)).toEqual(sorted.flatMap(repo => [`${repo}#7`,`${repo}#8`]));
+  expect(result.prs.every(pr => pr.openThreads === 1)).toBe(true);
+});
