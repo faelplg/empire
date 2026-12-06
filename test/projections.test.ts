@@ -78,10 +78,45 @@ test('deadline helper maps date-only values to Sao Paulo end-of-day and preserve
 
 test('at-risk milestones keep the kind of their earliest date without changing which are at risk', () => {
   const s = parseSnapshot(structuredClone(raw)); const now = new Date(expected.now);
-  const before = milestonesAtRisk(s,now).map(m => ({title:m.title,targetDate:m.targetDate,reasons:m.reasons}));
-  const risk = milestonesAtRisk(s,now);
-  expect(risk.map(m => ({title:m.title,targetDate:m.targetDate,reasons:m.reasons}))).toEqual(before);
-  expect(risk[0]).toMatchObject({targetDate:'2026-12-11T00:00:00Z',deadlineKind:'dueOn'});
+  const describe = (input: typeof s) => milestonesAtRisk(input,now).map(m => ({
+    title:m.title,targetDate:m.targetDate,deadlineKind:m.deadlineKind,reasons:m.reasons,
+  }));
+  expect(describe(s)).toEqual([{
+    title:expected.risk.title,targetDate:expected.risk.targetDate,deadlineKind:'dueOn',
+    reasons:[
+      'Target 2026-12-11: due within 7 days',
+      'milestone dueOn 2026-12-11T00:00:00Z: due within 7 days',
+      'Project-level update: AT_RISK; not a milestone-specific assessment',
+    ],
+  }]);
   for (const item of s.items) item.milestone = item.milestone && {...item.milestone,dueOn:null};
-  expect(milestonesAtRisk(s,now)[0]).toMatchObject({targetDate:'2026-12-11',deadlineKind:'target'});
+  expect(describe(s)).toEqual([{
+    title:expected.risk.title,targetDate:'2026-12-11',deadlineKind:'target',
+    reasons:[
+      'Target 2026-12-11: due within 7 days',
+      'Project-level update: AT_RISK; not a milestone-specific assessment',
+    ],
+  }]);
+
+  // Isolate inclusion by dueOn and by project status, plus an excluded distant date.
+  s.statusUpdates = [];
+  const item = s.items[0]!;
+  s.items = [
+    {...item,id:'due-only',target:null,milestone:{title:'Due only',dueOn:'2026-12-06'}},
+    {...item,id:'far',target:null,milestone:{title:'Distant milestone',dueOn:'2027-06-01'}},
+  ];
+  expect(describe(s)).toEqual([{
+    title:'Due only',targetDate:'2026-12-06',deadlineKind:'dueOn',
+    reasons:['milestone dueOn 2026-12-06: due within 7 days','no status update read'],
+  }]);
+  s.statusUpdates = [snapshot.statusUpdates[0]!];
+  expect(describe(s)).toEqual([
+    {title:'Due only',targetDate:'2026-12-06',deadlineKind:'dueOn',reasons:[
+      'milestone dueOn 2026-12-06: due within 7 days',
+      'Project-level update: AT_RISK; not a milestone-specific assessment',
+    ]},
+    {title:'Distant milestone',targetDate:'2027-06-01',deadlineKind:'dueOn',reasons:[
+      'Project-level update: AT_RISK; not a milestone-specific assessment',
+    ]},
+  ]);
 });
