@@ -65,28 +65,33 @@ export async function readPRsAndCI(repositories: string[], runner: Runner = ghRu
   const results = await mapRepositories(sorted,async repository => {
     const ci: RepositoryCI[] = [];
     const [owner, name] = repository.split('/') as [string, string];
-    const open = await pages<RawPR>(async cursor => {
-      const data = await graphql<{ repository: { pullRequests: Connection<RawPR> } }>(read, `query($owner:String!,$name:String!,$cursor:String) {
-        repository(owner:$owner,name:$name) { pullRequests(states:OPEN,first:100,after:$cursor) {
-          ${PAGE} nodes { id number title url createdAt isDraft
-            commits(last:1) { nodes { commit { statusCheckRollup { state } } } }
-          }
-        } }
-      }`, { owner, name, cursor });
-      return data.repository.pullRequests;
-    });
-    const prs = await Promise.all(open.map(async pr => {
-      const threads = await pages<{ isResolved: boolean }>(async cursor => {
-        const data = await graphql<{ node: { reviewThreads: Connection<{ isResolved: boolean }> } }>(read, `query($id:ID!,$cursor:String) {
-          node(id:$id) { ... on PullRequest { reviewThreads(first:100,after:$cursor) { ${PAGE} nodes { isResolved } } } }
-        }`, { id: pr.id, cursor });
-        return data.node.reviewThreads;
+    let prs: PullRequest[];
+    try {
+      const open = await pages<RawPR>(async cursor => {
+        const data = await graphql<{ repository: { pullRequests: Connection<RawPR> } }>(read, `query($owner:String!,$name:String!,$cursor:String) {
+          repository(owner:$owner,name:$name) { pullRequests(states:OPEN,first:100,after:$cursor) {
+            ${PAGE} nodes { id number title url createdAt isDraft
+              commits(last:1) { nodes { commit { statusCheckRollup { state } } } }
+            }
+          } }
+        }`, { owner, name, cursor });
+        return data.repository.pullRequests;
       });
-      return { repository, number: pr.number, title: pr.title, url: pr.url, createdAt: pr.createdAt,
-        isDraft: pr.isDraft, openThreads: threads.filter(t => !t.isResolved).length,
-        resolvedThreads: threads.filter(t => t.isResolved).length,
-        checkState: pr.commits.nodes[0]?.commit.statusCheckRollup?.state ?? null };
-    }));
+      prs = await Promise.all(open.map(async pr => {
+        const threads = await pages<{ isResolved: boolean }>(async cursor => {
+          const data = await graphql<{ node: { reviewThreads: Connection<{ isResolved: boolean }> } }>(read, `query($id:ID!,$cursor:String) {
+            node(id:$id) { ... on PullRequest { reviewThreads(first:100,after:$cursor) { ${PAGE} nodes { isResolved } } } }
+          }`, { id: pr.id, cursor });
+          return data.node.reviewThreads;
+        });
+        return { repository, number: pr.number, title: pr.title, url: pr.url, createdAt: pr.createdAt,
+          isDraft: pr.isDraft, openThreads: threads.filter(t => !t.isResolved).length,
+          resolvedThreads: threads.filter(t => t.isResolved).length,
+          checkState: pr.commits.nodes[0]?.commit.statusCheckRollup?.state ?? null };
+      }));
+    } catch {
+      return { prs: [], ci: [{ repository, defaultBranch: null, conclusion: null, status: 'unavailable', url: null }] };
+    }
     let defaultBranch: string | null = null;
     try {
       const meta = await read(['api', '--method', 'GET', `/repos/${repository}`]) as { default_branch: string };

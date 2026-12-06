@@ -163,3 +163,50 @@ test('bounded runner cancels queued deadlines and aborts without invoking cancel
   expect(await withinTestBudget(bounded(['working']))).toEqual({ok:true});
   expect(invoked).toEqual([...Array(READ_CONCURRENCY).fill('occupied'),'working']);
 }, 1000);
+
+for (const failure of ['PR-list','review-thread','metadata','Actions']) {
+  test(`${failure} failure in one repository leaves the others in the snapshot`, async () => {
+    const end = {hasNextPage:false,endCursor:null};
+    const restCalls: string[] = [];
+    const result = readPRsAndCI(['owner/broken','owner/healthy'], async args => {
+      const query = args.find(arg => arg.startsWith('query='));
+      if (query?.includes('reviewThreads(')) {
+        const id = args.find(arg => arg.startsWith('id='))!;
+        if (failure === 'review-thread' && id === 'id=broken:8') throw new Error('Reviews unavailable');
+        return {data:{node:{reviewThreads:{nodes:[{isResolved:false},{isResolved:true}],pageInfo:end}}}};
+      }
+      if (query) {
+        const name = args.find(arg => arg.startsWith('name='))!.slice(5);
+        if (failure === 'PR-list' && name === 'broken') throw new Error('PRs unavailable');
+        return {data:{repository:{pullRequests:{pageInfo:end,nodes:(name === 'broken' ? [7,8] : [7]).map(number => ({
+          ...fixture.prPages[0]!.nodes[0]!,id:`${name}:${number}`,number,
+          url:`https://github.com/owner/${name}/pull/${number}`,
+        }))}}}};
+      }
+      const endpoint = args.at(-1)!;
+      restCalls.push(endpoint);
+      if (endpoint === '/repos/owner/broken' && failure === 'metadata') throw new Error('Metadata unavailable');
+      if (endpoint.includes('/actions/')) {
+        if (endpoint.includes('/broken/') && failure === 'Actions') throw new Error('Actions unavailable');
+        return fixture.runs;
+      }
+      return fixture.metadata;
+    });
+    const failedPRs = ['PR-list','review-thread'].includes(failure);
+    const expectedPRs = (failedPRs ? ['healthy'] : ['broken','healthy']).flatMap(name =>
+      (name === 'broken' ? [7,8] : [7]).map(number => ({
+        repository:`owner/${name}`,number,title:'Recorded PR',url:`https://github.com/owner/${name}/pull/${number}`,
+        createdAt:'2026-12-02T00:00:00Z',isDraft:false,openThreads:1,resolvedThreads:1,checkState:'SUCCESS',
+      })));
+    await expect(result).resolves.toEqual({
+      prs:expectedPRs,
+      ci:[
+        {repository:'owner/broken',defaultBranch:failure === 'Actions' ? 'master' : null,
+          conclusion:null,status:'unavailable',url:null},
+        {repository:'owner/healthy',defaultBranch:'master',conclusion:'success',status:'completed',
+          url:fixture.runs.workflow_runs[0]!.html_url},
+      ],
+    });
+    if (failedPRs) expect(restCalls.some(endpoint => endpoint.includes('/broken'))).toBe(false);
+  });
+}
