@@ -75,3 +75,13 @@ test('deadline helper maps date-only values to Sao Paulo end-of-day and preserve
   expect(deadlineTime('2026-12-05')).toBe(Date.parse('2026-12-06T02:59:59.999Z'));
   expect(deadlineTime('2026-12-05T10:15:00Z')).toBe(Date.parse('2026-12-05T10:15:00Z'));
 });
+
+test('at-risk milestones keep the kind of their earliest date without changing which are at risk', () => {
+  const s = parseSnapshot(structuredClone(raw)); const now = new Date(expected.now);
+  const before = milestonesAtRisk(s,now).map(m => ({title:m.title,targetDate:m.targetDate,reasons:m.reasons}));
+  const risk = milestonesAtRisk(s,now);
+  expect(risk.map(m => ({title:m.title,targetDate:m.targetDate,reasons:m.reasons}))).toEqual(before);
+  expect(risk[0]).toMatchObject({targetDate:'2026-12-11T00:00:00Z',deadlineKind:'dueOn'});
+  for (const item of s.items) item.milestone = item.milestone && {...item.milestone,dueOn:null};
+  expect(milestonesAtRisk(s,now)[0]).toMatchObject({targetDate:'2026-12-11',deadlineKind:'target'});
+});

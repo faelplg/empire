@@ -25,9 +25,13 @@ export function milestonesAtRisk(snapshot: Snapshot, now: Date) {
     group.items.push(item); groups.set(key, group);
   }
   return [...groups.values()].flatMap(group => {
-    const dates = group.items.flatMap(i => [i.target, i.milestone?.dueOn ?? null]).filter((d): d is string => d !== null)
-      .toSorted((a,b) => deadlineTime(a) - deadlineTime(b));
-    const targetDate = dates[0] ?? null;
+    // Keep where the earliest date came from, so the UI can label it. On a tie, Target wins.
+    const dates = group.items.flatMap(i => [
+      { date: i.target, kind: 'target' as const }, { date: i.milestone?.dueOn ?? null, kind: 'dueOn' as const },
+    ]).filter((d): d is { date: string; kind: 'target' | 'dueOn' } => d.date !== null)
+      .toSorted((a,b) => deadlineTime(a.date) - deadlineTime(b.date));
+    const targetDate = dates[0]?.date ?? null;
+    const deadlineKind = dates[0]?.kind ?? null;
     const reasons: string[] = [];
     for (const item of group.items) {
       for (const [label, date] of [['Target',item.target],['milestone dueOn',item.milestone?.dueOn]] as const) {
@@ -39,7 +43,7 @@ export function milestonesAtRisk(snapshot: Snapshot, now: Date) {
     if (latest && ['AT_RISK','OFF_TRACK'].includes(latest.status)) reasons.push(`Project-level update: ${latest.status}; not a milestone-specific assessment`);
     if (!reasons.length) return [];
     if (!latest) reasons.push('no status update read');
-    return [{ repository: group.repository, title: group.title, targetDate, reasons: [...new Set(reasons)],
+    return [{ repository: group.repository, title: group.title, targetDate, deadlineKind, reasons: [...new Set(reasons)],
       projectStatus: latest?.status ?? null, items: group.items }];
   }).toSorted((a,b) => (a.targetDate ? deadlineTime(a.targetDate) : Infinity) - (b.targetDate ? deadlineTime(b.targetDate) : Infinity));
 }

@@ -66,7 +66,10 @@ test('band is the first landmark and milestones at risk come before the columns'
   for (const id of ['now', 'next', 'later']) expect(risk).toBeLessThan(html.indexOf(`id="column-${id}"`));
   const milestone = section(html, 'risk');
   expect(text(milestone)).toContain('radiant v1.0');
-  expect(text(milestone)).toContain('Target 2026-12-11');
+  // Fixture: Target 2026-12-11 (end of day, Sao Paulo) and dueOn 2026-12-11T00:00Z; the dueOn is earlier.
+  const facts = text(/<p class="milestone__facts">[\s\S]*?<\/p>/.exec(milestone)![0]);
+  expect(facts).toContain('dueOn 2026-12-11');
+  expect(facts).not.toContain('Target');
   expect(text(milestone)).toContain('At risk');
   expect(milestone).toContain('data-shape="risk"');
   expect(text(milestone)).toContain('Project-level update: AT_RISK');
@@ -76,6 +79,38 @@ test('band is the first landmark and milestones at risk come before the columns'
   const cards = section(page(two), 'risk').split('<li class="milestone">').slice(1);
   expect(cards).toHaveLength(2);
   for (const card of cards) expect(card).toContain('<span class="milestone__read">read at 15:00</span>');
+});
+
+test('milestone date is labelled by its real source: Target or dueOn', () => {
+  const base = snapshot.items[0]!;
+  const card = (title: string, target: string | null, dueOn: string | null) => ({ ...base, id: title, title,
+    url: `https://github.com/faelplg/radiant/issues/${title.length}`, target, milestone: { title, dueOn } });
+  const s: Snapshot = { ...snapshot, items: [
+    card('only-due', null, '2026-12-08T00:00:00Z'),
+    card('only-target', '2026-12-09', null),
+    card('target-first', '2026-12-07', '2026-12-10T00:00:00Z'),
+    card('due-first', '2026-12-10', '2026-12-06T00:00:00Z'),
+  ] };
+  // Only the date line; the reasons list names every date with its own source.
+  const cards = new Map(section(page(s), 'risk').split('<li class="milestone">').slice(1)
+    .map(c => [/class="milestone__title">([^<]+)</.exec(c)![1]!, text(/<p class="milestone__facts">[\s\S]*?<\/p>/.exec(c)![0])]));
+  expect(cards.size).toBe(4);
+  expect(cards.get('only-due')).toContain('dueOn 2026-12-08');
+  expect(cards.get('only-due')).not.toContain('Target 2026-12-08');
+  expect(cards.get('only-target')).toContain('Target 2026-12-09');
+  expect(cards.get('only-target')).not.toContain('dueOn');
+  expect(cards.get('target-first')).toContain('Target 2026-12-07');
+  expect(cards.get('target-first')).not.toMatch(/dueOn 2026-12-07|Target 2026-12-10/);
+  expect(cards.get('due-first')).toContain('dueOn 2026-12-06');
+  expect(cards.get('due-first')).not.toContain('Target');
+});
+
+test('a milestone at risk only through the project update says "Date not set"', () => {
+  const s: Snapshot = { ...snapshot, items: [{ ...snapshot.items[0]!, target: null, milestone: { title: 'undated', dueOn: null } }] };
+  const html = text(section(page(s), 'risk'));
+  expect(html).toContain('undated');
+  expect(html).toContain('Date not set');
+  expect(html).not.toMatch(/Target not set|Target \d/);
 });
 
 test('a milestone without a status update read never invents a project status', () => {
