@@ -5,6 +5,7 @@ import { startServer } from '../src/server';
 import { waitingOnRafael } from '../src/github/pr-reader';
 import type { Snapshot } from '../src/snapshot';
 import { launch, chromePath, recordedSnapshot, sampleSnapshot, type Page } from './browser';
+import { findOverlaps, COLLECT_SIBLINGS, type SiblingGroup } from './overlap';
 
 chromePath();
 let failures = 0;
@@ -18,25 +19,6 @@ const VIEWPORTS: [number, number][] = [[1440, 900], [1280, 720], [640, 800], [37
 const BAND = `(() => { const r = document.querySelector('header.band').getBoundingClientRect();
   return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: innerHeight, width: innerWidth, scrollY,
     text: document.querySelector('header.band').innerText }; })()`;
-
-// Sibling blocks: visible element children of the same parent, outside inline SVG.
-const OVERLAPS = `(() => {
-  const name = el => el.tagName.toLowerCase() + (el.className && typeof el.className === 'string' ? '.' + el.className.split(' ')[0] : '');
-  const found = [];
-  for (const parent of [document.body, ...document.body.querySelectorAll('*')]) {
-    if (parent.closest('svg')) continue;
-    const kids = [...parent.children].filter(c => {
-      const s = getComputedStyle(c); const r = c.getBoundingClientRect();
-      return s.display !== 'none' && s.display !== 'contents' && !['absolute', 'fixed'].includes(s.position) && r.width > 0 && r.height > 0;
-    });
-    for (let i = 0; i < kids.length; i++) for (let j = i + 1; j < kids.length; j++) {
-      const a = kids[i].getBoundingClientRect(), b = kids[j].getBoundingClientRect();
-      const x = Math.min(a.right, b.right) - Math.max(a.left, b.left), y = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
-      if (x > 0.5 && y > 0.5) found.push(name(parent) + ' > ' + name(kids[i]) + ' / ' + name(kids[j]));
-    }
-  }
-  return found;
-})()`;
 
 const FOCUSABLE = `a[href], button, select, input, summary, textarea, [tabindex]:not([tabindex="-1"])`;
 const TARGETS = `(() => [...document.querySelectorAll('${FOCUSABLE}')].map(el => {
@@ -116,8 +98,8 @@ async function audit(name: string, snapshot: Snapshot, sample: boolean) {
       await page.viewport(width, height); await page.goto(url);
       const size = await page.evaluate<{ scroll: number; inner: number }>(`({ scroll: document.documentElement.scrollWidth, inner: innerWidth })`);
       report(size.scroll <= size.inner, `${tag} ${width}x${height} no horizontal scroll`, `scrollWidth ${size.scroll}, innerWidth ${size.inner}`);
-      const overlaps = await page.evaluate<string[]>(OVERLAPS);
-      report(overlaps.length === 0, `${tag} ${width}x${height} no overlapping sibling blocks`, overlaps.slice(0, 5).join('; '));
+      const overlaps = findOverlaps(await page.evaluate<SiblingGroup[]>(COLLECT_SIBLINGS));
+      report(overlaps.length === 0, `${tag} ${width}x${height} no overlapping sibling blocks, positioned included`, overlaps.slice(0, 5).join('; '));
       const small = (await page.evaluate<{ name: string; w: number; h: number }[]>(TARGETS)).filter(t => t.w < 24 || t.h < 24);
       report(small.length === 0, `${tag} ${width}x${height} every interactive target is at least 24x24 px`,
         small.map(t => `${t.name} ${t.w.toFixed(1)}x${t.h.toFixed(1)}`).join('; '));
