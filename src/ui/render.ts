@@ -50,7 +50,8 @@ ${body}
 function band(model: Overview, now: Date): string {
   const { n, cap, draftCount, oldest } = model.waitingOnRafael;
   const meter = Array.from({ length: cap }, (_, i) => `<span class="meter__cell${i < n ? ' meter__cell--on' : ''}"></span>`).join('');
-  const drafts = draftCount > 0 ? ` <span class="band__drafts">+${plural(draftCount, 'draft')}</span>` : '';
+  // Drafts count toward the cap, so they are part of N, not added to it.
+  const drafts = draftCount > 0 ? ` <span class="band__drafts">including ${plural(draftCount, 'draft')}</span>` : '';
   const over = n > cap ? ` <span class="band__over">Over the cap by ${n - cap}.</span>` : '';
   const detail = oldest ? oldestPR(oldest, now) : '<p class="band__oldest">Nothing waiting.</p>';
   return `<header class="band" aria-labelledby="band-title">
@@ -68,7 +69,7 @@ function oldestPR(pr: PullRequest, now: Date): string {
   const age = Math.max(0, Math.floor((now.getTime() - Date.parse(pr.createdAt)) / DAY));
   return `<p class="band__oldest"><span class="band__label">Oldest:</span> ${link(pr.url, pr.title, 'band__title')}
 <span class="band__facts"><span>${escapeHtml(shortName(pr.repository))}#${pr.number}</span>
-<span>${plural(age, 'day')} waiting</span>
+<span>${plural(age, 'day')} waiting</span>${pr.isDraft ? '\n<span>draft</span>' : ''}
 <span>${pr.openThreads} open / ${pr.resolvedThreads} resolved review threads</span>
 <span>${escapeHtml(checkWord(pr.checkState))}</span></span></p>`;
 }

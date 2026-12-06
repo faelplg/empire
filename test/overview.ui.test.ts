@@ -41,11 +41,19 @@ test('band says "Waiting on Rafael: N of 3 PRs" as text for 0, 2 and 3, with the
   expect(text(three)).toContain('Waiting on Rafael: 3 of 3 PRs');
 
   const fixture = bandOf(page());
-  expect(text(fixture)).toContain('Waiting on Rafael: 1 of 3 PRs');
-  expect(text(fixture)).toContain('+1 draft');
+  // Drafts count toward the cap: the fixture has one ready PR and one draft.
+  expect(text(fixture)).toContain('Waiting on Rafael: 2 of 3 PRs');
+  expect(text(fixture)).toContain('including 1 draft');
+  expect(text(fixture)).not.toContain('+1 draft');
   expect(text(fixture)).toContain('architecture-systems#7');
   // The count is text; the meter is only decoration hidden from assistive technology.
-  expect(fixture).toMatch(/<strong id="band-title">Waiting on Rafael: 1 of 3 PRs<\/strong>/);
+  expect(fixture).toMatch(/<strong id="band-title">Waiting on Rafael: 2 of 3 PRs<\/strong>/);
+  // Two ready PRs plus one draft fill the cap; an older draft is the oldest and says so.
+  const withDraft = bandOf(page({ ...snapshot, prs: [pr(2), pr(3), pr(1, { isDraft: true })] }));
+  expect(text(withDraft)).toContain('Waiting on Rafael: 3 of 3 PRs');
+  expect(text(withDraft)).toContain('including 1 draft');
+  expect(text(withDraft)).toContain('radiant#1');
+  expect(text(withDraft)).toMatch(/waiting draft /);
   expect(fixture).toMatch(/class="meter" aria-hidden="true"/);
 });
 
@@ -197,7 +205,7 @@ test('routes: / is HTML, the stylesheet is CSS, writes are 405, a failed read is
   expect(home.status).toBe(200);
   expect(home.headers.get('Content-Type')).toStartWith('text/html');
   expect(home.headers.get('Content-Security-Policy')).toContain("default-src 'none'");
-  expect(await home.text()).toContain('Waiting on Rafael: 1 of 3 PRs');
+  expect(await home.text()).toContain('Waiting on Rafael: 2 of 3 PRs');
   const css = await handle(req('/assets/empire.css'));
   expect(css.status).toBe(200);
   expect(css.headers.get('Content-Type')).toStartWith('text/css');
