@@ -4,8 +4,10 @@ import fixture from '../fixtures/project.json';
 import snapshot from '../fixtures/snapshot.json';
 test('reads all Project pages, source timestamps, links and distinct repositories', async () => {
   let items = 0, updates = 0;
+  const cursors: string[] = [];
   const result = await readProject(async args => {
     const query = args.find(a => a.startsWith('query='))!;
+    cursors.push(args.find(a => a.startsWith('cursor=')) ?? 'first');
     expect(args.slice(0,2)).toEqual(['api','graphql']);
     if (query.includes('node(id:')) return { data: { node: { links: { pullRequests: fixture.links } } } };
     if (query.includes('statusUpdates(first:')) return { data: { user: { projectV2: { statusUpdates: fixture.updatePages[updates++] } } } };
@@ -14,6 +16,7 @@ test('reads all Project pages, source timestamps, links and distinct repositorie
   expect<unknown>(result.items).toEqual(snapshot.items);
   expect<unknown>(result.statusUpdates).toEqual(snapshot.statusUpdates);
   expect(result.repositories).toEqual(['faelplg/radiant']); expect(items).toBe(2); expect(updates).toBe(2);
+  expect(cursors).toContain('cursor=second'); expect(cursors).toContain('cursor=older');
 });
 test('refuses mutation before invoking runner', async () => {
   let calls = 0;
@@ -24,4 +27,16 @@ test('refuses mutation before invoking runner', async () => {
 });
 test('GraphQL errors fail the read', async () => {
   await expect(graphql(async () => ({errors:[{message:'failed'}]}), 'query { viewer { login } }')).rejects.toThrow();
+});
+test('linked pull requests paginate independently', async () => {
+  const result = await readProject(async args => {
+    const query = args.find(a => a.startsWith('query='))!;
+    const end = {hasNextPage:false,endCursor:null};
+    if (query.includes('node(id:')) return {data:{node:{links:{pullRequests: args.includes('cursor=links2')
+      ? {nodes:[{url:'https://github.com/faelplg/radiant/pull/97'}],pageInfo:end}
+      : {nodes:[{url:'https://github.com/faelplg/radiant/pull/96'}],pageInfo:{hasNextPage:true,endCursor:'links2'}}}}}};
+    if (query.includes('statusUpdates(first:')) return {data:{user:{projectV2:{statusUpdates:{nodes:[],pageInfo:end}}}}};
+    return {data:{user:{projectV2:{items:{nodes:[fixture.itemPages[0]!.nodes[0]],pageInfo:end}}}}};
+  });
+  expect(result.items[0]?.linkedPRs).toEqual(['https://github.com/faelplg/radiant/pull/96','https://github.com/faelplg/radiant/pull/97']);
 });
