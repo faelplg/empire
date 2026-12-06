@@ -3,6 +3,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createHandler, startServer, assertLoopback, collectSnapshot } from '../src/server';
 import { parseSnapshot } from '../src/snapshot';
+import { withinTestBudget } from './support/time-budget';
 import raw from '../fixtures/snapshot.json';
 const snapshot = parseSnapshot(raw);
 const req = (path: string, method = 'GET') => new Request(`http://127.0.0.1${path}`,{method});
@@ -126,7 +127,7 @@ test('collector deadline returns 502 for a hung runner, shares failure and clear
     return {data:{user:{projectV2:{items:end,statusUpdates:end}}}};
   }, 75));
   const started = performance.now();
-  const failed = await Promise.all([handle(req('/api/snapshot')),handle(req('/api/refresh'))]);
+  const failed = await withinTestBudget(Promise.all([handle(req('/api/snapshot')),handle(req('/api/refresh'))]));
   expect(failed.map(response => response.status)).toEqual([502,502]);
   expect(calls).toBe(1);
   expect(performance.now() - started).toBeLessThan(500);
@@ -143,14 +144,14 @@ test('collector bounds injected REST reads and marks timed-out CI unavailable', 
   const item = {...itemFixture.itemPages[0]!.nodes[0]!,links:null};
   const calls: string[] = [];
   const started = performance.now();
-  const result = await collectSnapshot(async args => {
+  const result = await withinTestBudget(collectSnapshot(async args => {
     const query = args.find(arg => arg.startsWith('query='));
     if (query?.includes('statusUpdates(first:')) return {data:{user:{projectV2:{statusUpdates:end}}}};
     if (query?.includes('projectV2(number:')) return {data:{user:{projectV2:{items:{...end,nodes:[item]}}}}};
     if (query) return {data:{repository:{pullRequests:end}}};
     calls.push(args.at(-1)!);
     return new Promise(() => {});
-  }, 75);
+  }, 75));
   expect(result.ci).toEqual([{repository:'faelplg/radiant',defaultBranch:null,conclusion:null,status:'unavailable',url:null}]);
   expect(calls).toEqual(['/repos/faelplg/radiant']);
   expect(performance.now() - started).toBeLessThan(500);

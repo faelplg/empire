@@ -1,9 +1,10 @@
 import { test, expect, spyOn } from 'bun:test';
+import { withinTestBudget } from './support/time-budget';
 import { ghRunner, graphql, withDeadline } from '../src/github/client';
 
 test('GraphQL rejects a runner that never resolves within the per-call deadline', async () => {
   const started = performance.now();
-  await expect(graphql(() => new Promise(() => {}), 'query { viewer { login } }', {}, 75))
+  await expect(withinTestBudget(graphql(() => new Promise(() => {}), 'query { viewer { login } }', {}, 75)))
     .rejects.toThrow('GitHub read timed out');
   expect(performance.now() - started).toBeLessThan(500);
 }, 1000);
@@ -20,11 +21,11 @@ test('gh deadline kills and reaps the spawned process', async () => {
   const spawn = spyOn(Bun, 'spawn').mockReturnValue(child as any);
   try {
     await expect(withDeadline(ghRunner, 75)(['api','graphql'])).rejects.toThrow('GitHub read timed out');
-    await child.exited;
+    await withinTestBudget(child.exited);
     expect(child.signalCode).toBe('SIGKILL');
   } finally {
     spawn.mockRestore();
     child.kill('SIGKILL');
-    await child.exited;
+    await withinTestBudget(child.exited);
   }
 }, 1000);
