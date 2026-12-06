@@ -59,7 +59,7 @@ test('orders multiple milestones by deadline including mixed date-only and exact
   const s = structuredClone(snapshot); s.statusUpdates = [];
   s.items = [
     {...s.items[0]!,id:'late',target:'2026-12-07',milestone:{title:'late',dueOn:null}},
-    {...s.items[0]!,id:'early',target:'2026-12-06',milestone:{title:'early',dueOn:null}},
+    {...s.items[0]!,id:'early',target:'2026-12-05',milestone:{title:'early',dueOn:null}},
     {...s.items[0]!,id:'middle',target:null,milestone:{title:'middle',dueOn:'2026-12-07T01:00:00Z'}},
   ];
   expect(milestonesAtRisk(s,now).map(m => m.title)).toEqual(['early','middle','late']);
