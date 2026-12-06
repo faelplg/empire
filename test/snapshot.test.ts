@@ -20,7 +20,7 @@ test('validates recorded live reader output without contacting GitHub', async ()
 });
 test('rejects completed CI with a null URL or default branch', () => {
   for (const field of ['url','defaultBranch'] as const) {
-    const s = structuredClone(fixture); s.ci[0]!.status = 'completed'; s.ci[0]![field] = null;
+    const s = structuredClone(schema.parseSnapshot(fixture)); s.ci[0]!.status = 'completed'; s.ci[0]![field] = null;
     expect(() => schema.parseSnapshot(s)).toThrow('Incomplete CI');
   }
 });
