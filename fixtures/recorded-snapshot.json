@@ -1,0 +1,232 @@
+{
+  "readAt": "2026-12-06T02:34:24.097Z",
+  "items": [
+    {
+      "id": "PVTI_lAHOABliZc4BrhuDzhIl85w",
+      "title": "feat: fingerprint parts to detect swaps with identical metadata",
+      "number": 46,
+      "url": "https://github.com/faelplg/omr-ingestor/issues/46",
+      "state": "OPEN",
+      "repository": "faelplg/omr-ingestor",
+      "status": "Backlog",
+      "status_changed_at": "2026-11-13T22:48:56Z",
+      "frente": "fael.tech",
+      "target": null,
+      "nativeType": "Feature",
+      "milestone": {
+        "title": "omr-ingestor v1.0",
+        "dueOn": null
+      },
+      "linkedPRs": []
+    },
+    {
+      "id": "PVTI_lAHOABliZc4BrhuDzhIl92I",
+      "title": "Launch units as tabs in the project's herdr workspace",
+      "number": 29,
+      "url": "https://github.com/faelplg/demerzel/issues/29",
+      "state": "CLOSED",
+      "repository": "faelplg/demerzel",
+      "status": "Pronto",
+      "status_changed_at": "2026-11-24T14:56:13Z",
+      "frente": "fael.tech",
+      "target": null,
+      "nativeType": null,
+      "milestone": {
+        "title": "I7 - Dispatch Learn Backs",
+        "dueOn": null
+      },
+      "linkedPRs": [
+        "https://github.com/faelplg/demerzel/pull/67"
+      ]
+    },
+    {
+      "id": "PVTI_lAHOABliZc4BrhuDzhJgzxs",
+      "title": "build(release): tag Radiant v1.0.0 and document the pin policy",
+      "number": 54,
+      "url": "https://github.com/faelplg/radiant/issues/54",
+      "state": "OPEN",
+      "repository": "faelplg/radiant",
+      "status": "Próximo",
+      "status_changed_at": "2026-12-03T23:11:14Z",
+      "frente": "fael.tech",
+      "target": "2026-12-11",
+      "nativeType": "Task",
+      "milestone": {
+        "title": "radiant v1.0",
+        "dueOn": "2026-12-11T00:00:00Z"
+      },
+      "linkedPRs": []
+    },
+    {
+      "id": "PVTI_lAHOABliZc4BrhuDzhOnLaI",
+      "title": "Read-only Empire overview and Waiting-on-Rafael box",
+      "number": 2,
+      "url": "https://github.com/faelplg/empire/issues/2",
+      "state": "OPEN",
+      "repository": "faelplg/empire",
+      "status": "Em andamento",
+      "status_changed_at": "2026-12-06T02:23:55Z",
+      "frente": "fael.tech",
+      "target": "2026-12-11",
+      "nativeType": "Feature",
+      "milestone": {
+        "title": "empire v0.1",
+        "dueOn": null
+      },
+      "linkedPRs": []
+    },
+    {
+      "id": "PVTI_lAHOABliZc4BrhuDzhOnhlc",
+      "title": "fael.tech delivery-state tokens and a 3:1 control border",
+      "number": 103,
+      "url": "https://github.com/faelplg/design-systems/issues/103",
+      "state": "OPEN",
+      "repository": "faelplg/design-systems",
+      "status": null,
+      "status_changed_at": null,
+      "frente": "fael.tech",
+      "target": "2026-12-11",
+      "nativeType": "Feature",
+      "milestone": {
+        "title": "fael-tech-ds v1.0",
+        "dueOn": null
+      },
+      "linkedPRs": []
+    },
+    {
+      "id": "PVTI_lAHOABliZc4BrhuDzhOxULs",
+      "title": "feat(proposals): Demerzel target architecture and current-vs-target diff",
+      "number": 5,
+      "url": "https://github.com/faelplg/architecture-systems/issues/5",
+      "state": "OPEN",
+      "repository": "faelplg/architecture-systems",
+      "status": "Em review",
+      "status_changed_at": "2026-12-05T23:46:58Z",
+      "frente": null,
+      "target": null,
+      "nativeType": "Feature",
+      "milestone": {
+        "title": "architecture-systems v0.1",
+        "dueOn": null
+      },
+      "linkedPRs": [
+        "https://github.com/faelplg/architecture-systems/pull/8"
+      ]
+    }
+  ],
+  "statusUpdates": [
+    {
+      "status": "AT_RISK",
+      "body": "radiant v1.0 and quota-pill v0.2 are due 2026-12-11.\n\nFocus is the radiant v1.0 chain.\n\nIn progress:\n- [radiant #66](https://github.com/faelplg/radiant/issues/66) (amend ADR-0003 with the routing ownership decision) is the only item in Em andamento. The issue stays open until [demerzel #35](https://github.com/faelplg/demerzel/issues/35) links to the ADR.\n\nStill open in the v1.0 sequence, all in Próximo with target 2026-12-11:\n- [radiant #64](https://github.com/faelplg/radiant/issues/64) (cross-vendor verification) has not started\n- then [radiant #65](https://github.com/faelplg/radiant/issues/65) (family-boundary ADR)\n- then [radiant #54](https://github.com/faelplg/radiant/issues/54) (tag v1.0.0 and pin policy)\n\nThe parent epic [radiant #30](https://github.com/faelplg/radiant/issues/30) is still open, in Backlog.\n\nThree pin issues wait on the v1.0 tag, all in Próximo with target 2026-12-11:\n- [demerzel #52](https://github.com/faelplg/demerzel/issues/52)\n- [aikm #76](https://github.com/faelplg/aikm/issues/76)\n- [quota-pill #21](https://github.com/faelplg/quota-pill/issues/21)\n\nRadiant milestone [radiant v1.0](https://github.com/faelplg/radiant/milestone/3): 5 open, 10 closed, due 2026-12-11. quota-pill [v0.2](https://github.com/faelplg/quota-pill/milestone/2): 1 open (#21), due 2026-12-11.\n\nThis remains At risk: seven days remain, #64 has not started, and the tag and the three pins are blocked on #64 and #65.\n",
+      "createdAt": "2026-12-04T18:14:54Z",
+      "startDate": "2026-12-04",
+      "targetDate": "2026-12-11"
+    },
+    {
+      "status": "AT_RISK",
+      "body": "Wave 1 (M5 Synergy and v1) is due 2026-12-11.\n\nShipped today:\n- radiant #36 (structured JSON output and verdict formats), closed by PR #83\n- radiant #29 (agy adapter), closed by PR #81\n- radiant #82 (agy subagents follow-up), closed by PR #88 (`3227238676f32ab9f082745652874e9c39b051b0`)\n\nIn progress:\n- radiant #66 (ADR-0003 routing ownership): PR #87 was merged on 2026-12-03 at 19:46 BRT (`Refs #66`). The issue stays open until demerzel #35 links to the ADR (Wave 2).\n\nNext, in the approved order:\n- radiant #64 (cross-vendor verification practice), then #65 (family-boundary ADR), then #54 (tag v1.0.0). The coordinated pins demerzel #52, aikm #76 and quota-pill #21 follow the tag.\n\nRadiant milestone [Demerzel synergy](https://github.com/faelplg/radiant/milestone/3): 4 open, 10 closed, due 2026-12-11. The four open issues are #64, #65, #66 and #54.\n\nThis remains At risk: eight days remain, #64 has not started, and the v1.0.0 tag and the three pins are blocked on #64 and #65. #66 also cannot meet its done-when until the demerzel #35 link lands.\n\nBoard: not-started Wave 1 items are in Próximo with target 2026-12-11; Backlog has no dated items. radiant #85 and #86 left M5 for the Backlog with no date.\n",
+      "createdAt": "2026-12-04T00:04:17Z",
+      "startDate": "2026-12-03",
+      "targetDate": "2026-12-11"
+    },
+    {
+      "status": "AT_RISK",
+      "body": "Wave 1 (M5 Synergy and v1) is due 2026-12-11.\n\nNothing in M5 has started: no item is in Em andamento. When this correction started, all nine Wave 1 items were in Backlog. After the board update, radiant #36 and #29 are in Próximo; radiant #64, #66, #65 and #54, and the coordinated pins demerzel #52, aikm #76 and quota-pill #21, remain in Backlog.\n\nThe milestone is At risk because it is due on 2026-12-11 and implementation has not started.\n\n**Next**\n- radiant #36 (structured JSON output and verdict formats) and radiant #29 (agy adapter), in parallel.",
+      "createdAt": "2026-12-03T16:46:08Z",
+      "startDate": "2026-12-03",
+      "targetDate": "2026-12-11"
+    },
+    {
+      "status": "ON_TRACK",
+      "body": "First status update for lab.fael.tech, the board that tracks all lab repos since 2026-11-13.\n\n**Shipped this week (Nov 7-13)**\n- omr-ingestor: 14 PRs merged, including multi-part items (#20), text stripping (#29), review signals (#27) and recorded hand corrections (#38, #45, #47).\n- aikm: external sources delivered (#45, TC-0025) plus fixes #47, #49, #51 and docs #56.\n- design-systems: Demerzel design system (#72, #78, #80), phases hero for bulletins (#59) and the last CSS comments in English.\n- faelplg.github.io: monthly bulletins (#17) and repository docs in English with a local development section (#23).\n- demerzel: MIT license (#32).\n\n**Repo housekeeping**\n- faelplg.github.io and aikm reviewed: main branch rulesets (PR, green CI, resolved threads, Copilot review), topics, milestones, priorities and dates; merged branches and stale worktrees removed.\n\n**Next up**\n- aikm Hardening: #53 and #54 (P1), bugs where a changed file is delivered while the lock says clean (Nov 16-18).\n- aikm I4 Context: #38 (P1, Nov 19-26).\n- faelplg.github.io #21 (P1): Rafael to decide whether GitHub Pages is disabled or redirected to fael.tech.\n\n**Open questions and gaps**\n- faelplg.github.io #22: whether brand/README.md follows the no em dash rule.\n- omr-ingestor, demerzel and design-systems are not reviewed yet: no priorities or dates, so they do not show on the Roadmap.\n\n**Numbers:** 31 open issues in Backlog, 3 Pronto, nothing in progress or in review, 0 open PRs.",
+      "createdAt": "2026-11-14T02:02:46Z",
+      "startDate": "2026-11-13",
+      "targetDate": "2026-12-22"
+    }
+  ],
+  "prs": [
+    {
+      "repository": "faelplg/architecture-systems",
+      "number": 8,
+      "title": "feat(proposals): Demerzel target architecture and current-vs-target diff",
+      "url": "https://github.com/faelplg/architecture-systems/pull/8",
+      "createdAt": "2026-12-05T23:46:56Z",
+      "isDraft": false,
+      "openThreads": 0,
+      "resolvedThreads": 1,
+      "checkState": "SUCCESS"
+    }
+  ],
+  "ci": [
+    {
+      "repository": "faelplg/aikm",
+      "defaultBranch": "main",
+      "conclusion": "success",
+      "status": "completed",
+      "url": "https://github.com/faelplg/aikm/actions/runs/47514621772"
+    },
+    {
+      "repository": "faelplg/architecture-systems",
+      "defaultBranch": "main",
+      "conclusion": "success",
+      "status": "completed",
+      "url": "https://github.com/faelplg/architecture-systems/actions/runs/47597149442"
+    },
+    {
+      "repository": "faelplg/demerzel",
+      "defaultBranch": "main",
+      "conclusion": "success",
+      "status": "completed",
+      "url": "https://github.com/faelplg/demerzel/actions/runs/47543025679"
+    },
+    {
+      "repository": "faelplg/design-systems",
+      "defaultBranch": "main",
+      "conclusion": "success",
+      "status": "completed",
+      "url": "https://github.com/faelplg/design-systems/actions/runs/47571069578"
+    },
+    {
+      "repository": "faelplg/dotfiles",
+      "defaultBranch": "main",
+      "conclusion": "success",
+      "status": "completed",
+      "url": "https://github.com/faelplg/dotfiles/actions/runs/47401015838"
+    },
+    {
+      "repository": "faelplg/empire",
+      "defaultBranch": "main",
+      "conclusion": "success",
+      "status": "completed",
+      "url": "https://github.com/faelplg/empire/actions/runs/47475431527"
+    },
+    {
+      "repository": "faelplg/faelplg.github.io",
+      "defaultBranch": "master",
+      "conclusion": "success",
+      "status": "completed",
+      "url": "https://github.com/faelplg/faelplg.github.io/actions/runs/47597676034"
+    },
+    {
+      "repository": "faelplg/omr-ingestor",
+      "defaultBranch": "main",
+      "conclusion": "success",
+      "status": "completed",
+      "url": "https://github.com/faelplg/omr-ingestor/actions/runs/47399526505"
+    },
+    {
+      "repository": "faelplg/quota-pill",
+      "defaultBranch": "main",
+      "conclusion": "success",
+      "status": "completed",
+      "url": "https://github.com/faelplg/quota-pill/actions/runs/47402615225"
+    },
+    {
+      "repository": "faelplg/radiant",
+      "defaultBranch": "main",
+      "conclusion": "success",
+      "status": "completed",
+      "url": "https://github.com/faelplg/radiant/actions/runs/47515964632"
+    }
+  ]
+}
