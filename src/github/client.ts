@@ -6,9 +6,14 @@ export const ghRunner: Runner = async args => {
   return JSON.parse(output);
 };
 export async function graphql<T>(runner: Runner, document: string, variables: Record<string, string | null> = {}): Promise<T> {
-  // Ignore strings and comments so only operation tokens control the refusal.
-  const tokens = document.replace(/"""[\s\S]*?"""|"(?:\\.|[^"\\])*"|#[^\n]*/g, ' ');
-  if (/\bmutation\b/i.test(tokens)) throw new Error('GraphQL mutations are refused');
+  for (const key of Object.keys(variables)) {
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) || ['query','operationName','variables','extensions'].includes(key)) {
+      throw new Error('Invalid or reserved GraphQL variable name');
+    }
+  }
+  // Ignore strings and comments; only query operations may reach gh.
+  const tokens = document.replace(/"""(?:\\"""|[\s\S])*?"""|"(?:\\.|[^"\\])*"|#[^\r\n]*/g, ' ');
+  if (/\b(?:mutation|subscription)\b/i.test(tokens)) throw new Error('Only GraphQL queries are allowed');
   const args = ['api', 'graphql', '-f', `query=${document}`];
   for (const [key, value] of Object.entries(variables)) if (value !== null) args.push('-f', `${key}=${value}`);
   const response = await runner(args) as { data?: T; errors?: unknown[] };

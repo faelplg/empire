@@ -53,3 +53,32 @@ test('ignores draft notes and redacted content without losing repository-backed 
   expect(result.repositories).toEqual(['faelplg/new-lab-repo','faelplg/radiant']);
   expect(result.items).toHaveLength(2);
 });
+test('rejects reserved and invalid variable names before calling runner', async () => {
+  let calls = 0;
+  for (const key of ['query','operationName','variables','extensions','bad-name','1name','x=value']) {
+    await expect(graphql(async () => { calls++; return {data:{}}; }, 'query { viewer { login } }', {[key]:'mutation { x }'})).rejects.toThrow();
+  }
+  expect(calls).toBe(0);
+});
+test('rejects mutation after a carriage-return comment', async () => {
+  let calls = 0;
+  await expect(graphql(async () => { calls++; return {data:{}}; }, '#\rmutation { x }')).rejects.toThrow();
+  expect(calls).toBe(0);
+});
+test('rejects mutation after an escaped block-string delimiter', async () => {
+  let calls = 0;
+  const document = String.raw`fragment F on Query { a(x: """\""" """) } mutation { x } # """`;
+  await expect(graphql(async () => { calls++; return {data:{}}; }, document)).rejects.toThrow();
+  expect(calls).toBe(0);
+});
+test('rejects subscription before calling runner', async () => {
+  let calls = 0;
+  await expect(graphql(async () => { calls++; return {data:{}}; }, 'subscription { x }')).rejects.toThrow();
+  expect(calls).toBe(0);
+});
+test('accepts query variables and ignores operation words inside strings and comments', async () => {
+  let calls = 0;
+  await graphql(async args => { calls++; expect(args).toContain('_name1=example'); return {data:{ok:true}}; },
+    'query($_name1:String) { a(x:"mutation", y:"""subscription""") } # mutation\r\n', {_name1:'example'});
+  expect(calls).toBe(1);
+});
