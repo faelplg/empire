@@ -1,0 +1,1 @@
+{"name":"empire","private":true,"type":"module","scripts":{"test":"bun test","typecheck":"tsc --noEmit","check":"bun test && bun run typecheck"},"devDependencies":{"typescript":"^5.9.3","@types/bun":"^1.3.0"}}
