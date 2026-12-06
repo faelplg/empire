@@ -29,6 +29,19 @@
             "issueType": {
               "name": "Feature"
             }
+          },
+          "links": {
+            "pullRequests": {
+              "nodes": [
+                {
+                  "url": "https://github.com/faelplg/radiant/pull/96"
+                }
+              ],
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": null
+              }
+            }
           }
         },
         {
@@ -58,6 +71,19 @@
             "issueType": {
               "name": "Feature"
             }
+          },
+          "links": {
+            "pullRequests": {
+              "nodes": [
+                {
+                  "url": "https://github.com/faelplg/radiant/pull/96"
+                }
+              ],
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": null
+              }
+            }
           }
         },
         {
@@ -86,6 +112,19 @@
             },
             "issueType": {
               "name": "Feature"
+            }
+          },
+          "links": {
+            "pullRequests": {
+              "nodes": [
+                {
+                  "url": "https://github.com/faelplg/radiant/pull/96"
+                }
+              ],
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": null
+              }
             }
           }
         }
@@ -124,6 +163,19 @@
             "issueType": {
               "name": "Feature"
             }
+          },
+          "links": {
+            "pullRequests": {
+              "nodes": [
+                {
+                  "url": "https://github.com/faelplg/radiant/pull/96"
+                }
+              ],
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": null
+              }
+            }
           }
         },
         {
@@ -149,6 +201,19 @@
             },
             "issueType": {
               "name": "Feature"
+            }
+          },
+          "links": {
+            "pullRequests": {
+              "nodes": [
+                {
+                  "url": "https://github.com/faelplg/radiant/pull/96"
+                }
+              ],
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": null
+              }
             }
           }
         },
@@ -178,6 +243,19 @@
             },
             "issueType": {
               "name": "Feature"
+            }
+          },
+          "links": {
+            "pullRequests": {
+              "nodes": [
+                {
+                  "url": "https://github.com/faelplg/radiant/pull/96"
+                }
+              ],
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": null
+              }
             }
           }
         }

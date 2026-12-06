@@ -29,16 +29,36 @@ test('GraphQL errors fail the read', async () => {
   await expect(graphql(async () => ({errors:[{message:'failed'}]}), 'query { viewer { login } }')).rejects.toThrow();
 });
 test('linked pull requests paginate independently', async () => {
+  let extraPages = 0;
+  const end = {hasNextPage:false,endCursor:null};
+  const inline = {nodes:[{url:'https://github.com/faelplg/radiant/pull/96'}],pageInfo:{hasNextPage:true,endCursor:'links2'}};
   const result = await readProject(async args => {
     const query = args.find(a => a.startsWith('query='))!;
-    const end = {hasNextPage:false,endCursor:null};
-    if (query.includes('node(id:')) return {data:{node:{links:{pullRequests: args.includes('cursor=links2')
-      ? {nodes:[{url:'https://github.com/faelplg/radiant/pull/97'}],pageInfo:end}
-      : {nodes:[{url:'https://github.com/faelplg/radiant/pull/96'}],pageInfo:{hasNextPage:true,endCursor:'links2'}}}}}};
+    if (query.includes('node(id:')) {
+      extraPages++; expect(args).toContain('cursor=links2');
+      return {data:{node:{links:{pullRequests:{nodes:[{url:'https://github.com/faelplg/radiant/pull/97'}],pageInfo:end}}}}};
+    }
     if (query.includes('statusUpdates(first:')) return {data:{user:{projectV2:{statusUpdates:{nodes:[],pageInfo:end}}}}};
-    return {data:{user:{projectV2:{items:{nodes:[fixture.itemPages[0]!.nodes[0]],pageInfo:end}}}}};
+    expect(query).toContain('pullRequests(first:100)');
+    return {data:{user:{projectV2:{items:{nodes:[{...fixture.itemPages[0]!.nodes[0]!,links:{pullRequests:inline}}],pageInfo:end}}}}};
   });
   expect(result.items[0]?.linkedPRs).toEqual(['https://github.com/faelplg/radiant/pull/96','https://github.com/faelplg/radiant/pull/97']);
+  expect(extraPages).toBe(1);
+});
+test('250 items without extra link pages use only four runner calls', async () => {
+  let calls = 0;
+  const all = Array.from({length:250},(_,i) => ({...fixture.itemPages[0]!.nodes[0]!,id:String(i)}));
+  const result = await readProject(async args => {
+    calls++; if (calls > 4) throw new Error('Unexpected per-item call');
+    const query = args.find(a => a.startsWith('query='))!;
+    if (query.includes('statusUpdates(first:')) return {data:{user:{projectV2:{statusUpdates:{nodes:[],pageInfo:{hasNextPage:false,endCursor:null}}}}}};
+    expect(query).not.toContain('node(id:'); expect(query).toContain('pullRequests(first:100)');
+    const cursor = args.find(a => a.startsWith('cursor='))?.slice(7);
+    const offset = cursor ? Number(cursor) : 0;
+    const next = offset+100 < all.length ? String(offset+100) : null;
+    return {data:{user:{projectV2:{items:{nodes:all.slice(offset,offset+100),pageInfo:{hasNextPage:next!==null,endCursor:next}}}}}};
+  });
+  expect(result.items).toHaveLength(250); expect(calls).toBe(4);
 });
 test('ignores draft notes and redacted content without losing repository-backed items', async () => {
   const end = {hasNextPage:false,endCursor:null};

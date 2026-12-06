@@ -15,7 +15,7 @@ interface RawPR {
 export async function readPRsAndCI(repositories: string[], runner: Runner = ghRunner) {
   const prs: PullRequest[] = []; const ci: RepositoryCI[] = [];
   for (const repository of [...new Set(repositories)].sort()) {
-    if (!/^[\w.-]+\/[\w.-]+$/.test(repository)) throw new Error('Invalid repository');
+    if (!/^(?!\.{1,2}\/)[\w.-]+\/(?!\.{1,2}$)[\w.-]+$/.test(repository)) throw new Error('Invalid repository');
     const [owner, name] = repository.split('/') as [string, string];
     const open = await pages<RawPR>(async cursor => {
       const data = await graphql<{ repository: { pullRequests: Connection<RawPR> } }>(runner, `query($owner:String!,$name:String!,$cursor:String) {

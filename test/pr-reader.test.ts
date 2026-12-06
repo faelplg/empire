@@ -15,17 +15,21 @@ test('cap below, equal, above and drafts listed separately; oldest excludes draf
   expect(waitingOnRafael(prs.map(p => ({...p,isDraft:true}))).oldest).toBeNull();
 });
 test('uses master default branch, paginates PRs and threads, isolates Actions failure', async () => {
-  const calls: string[] = []; const counts: Record<string,number> = {};
+  const calls: string[] = []; const cursors: string[] = [];
   const result = await readPRsAndCI(['faelplg/faelplg.github.io','faelplg/empire'], async args => {
     const query = args.find(a => a.startsWith('query='));
     if (query) {
       if (query.includes('reviewThreads(')) {
         const id = args.find(a => a.startsWith('id='))!;
-        const index = counts[id] ?? 0; counts[id] = index+1;
+        const cursor = args.find(a => a.startsWith('cursor='));
+        cursors.push(`${id}:${cursor ?? 'first'}`);
+        const index = cursor === 'cursor=resolved' ? 1 : 0;
         return {data:{node:{reviewThreads:fixture.threadPages[index]}}};
       }
       if (args.includes('name=empire')) return {data:{repository:{pullRequests:{nodes:[],pageInfo:{hasNextPage:false,endCursor:null}}}}};
-      const index = counts.pr ?? 0; counts.pr = index+1;
+      const cursor = args.find(a => a.startsWith('cursor='));
+      cursors.push(`prs:${cursor ?? 'first'}`);
+      const index = cursor === 'cursor=draft' ? 1 : 0;
       return {data:{repository:{pullRequests:fixture.prPages[index]}}};
     }
     expect(args.slice(0,3)).toEqual(['api','--method','GET']);
@@ -37,10 +41,20 @@ test('uses master default branch, paginates PRs and threads, isolates Actions fa
     }
     return endpoint.endsWith('/empire') ? {default_branch:'main'} : fixture.metadata;
   });
+  expect(cursors).toContain('prs:cursor=draft');
+  expect(cursors).toContain('id=7:cursor=resolved');
+  expect(cursors).toContain('id=8:cursor=resolved');
   expect(calls).toContain('/repos/faelplg/faelplg.github.io/actions/runs?branch=master&per_page=1');
   expect(calls.some(c => c.includes('github.io/actions/runs?branch=main'))).toBe(false);
   expect(result.prs[0]?.openThreads).toBe(1); expect(result.prs[0]?.resolvedThreads).toBe(7);
   expect(result.prs[1]?.isDraft).toBe(true); expect(result.prs[0]?.checkState).toBe('SUCCESS');
   expect(result.ci.find(c => c.repository.endsWith('/empire'))?.status).toBe('unavailable');
   expect(result.ci.find(c => c.defaultBranch === 'master')?.conclusion).toBe('success');
+});
+test('rejects dot owner and repository segments before invoking runner', async () => {
+  let calls = 0;
+  for (const repository of ['./repo','../repo','owner/.','owner/..']) {
+    await expect(readPRsAndCI([repository],async () => { calls++; return {}; })).rejects.toThrow('Invalid repository');
+  }
+  expect(calls).toBe(0);
 });
