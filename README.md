@@ -20,8 +20,19 @@ methods return 405. `/` shares the snapshot cache with the API. When a read
 fails it shows an error page with status 502 and a Retry link, never partial data.
 
 The page shows, in order: the Waiting-on-Rafael band ("Waiting on Rafael: N of 3
-PRs" with the oldest waiting PR), milestones at risk, the Now / Next / Later
-columns and the Health panel. Times are Brasilia time.
+PRs" with the oldest waiting PR), milestones at risk, Stuck work, the Now / Next /
+Later columns and the Health panel. Times are Brasilia time.
+
+- Stuck work: open items in the current wave (Próximo, Em andamento, Em review)
+  whose Status has not changed for 7 days or more, by the Status field's own
+  `updatedAt`. Items with no Status change time, Backlog, empty Status and
+  closed items never count. The module shows a status (glyph and word), a
+  headline ("N items stuck" or "Nothing stuck"), at most 3 items oldest first
+  with days waiting in text, one link to the board (with the full count when
+  items were cut) and the read time. It shows no holder: the board has no
+  confirmed field for one. When the read fails, the error page shows the module
+  as No data, with no number. The same 7-day rule marks rows Stuck in the Now /
+  Next / Later columns.
 
 - Filters: the Repository and Frente selects submit a GET form, so the filter
   lives in the query string, for example `/?repository=faelplg/radiant&frente=fael.tech`.

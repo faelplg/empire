@@ -211,3 +211,29 @@ button { cursor: pointer; font-weight: 600; }
 .empty { color: var(--ft-fg-muted); }
 
 .error { gap: var(--ft-space-3); }
+
+/* Stuck work module (issue #3): status, headline, at most 3 items, one source link. */
+.state--nodata { color: var(--ft-fg-muted); }
+.module {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ft-space-2);
+  background: var(--ft-bg-raised);
+  border: 1px solid var(--ft-line);
+  border-radius: var(--ft-radius-md);
+  padding: var(--ft-space-4);
+}
+.module__status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ft-space-1) var(--ft-space-3); }
+.module__headline { font-size: 1.125rem; }
+.module__read { color: var(--ft-fg-muted); font-size: 0.875rem; }
+/* Ordered list: the fixed order (oldest first) is the sort, so no sort control is needed. */
+.stuck__items { margin: 0; padding-left: var(--ft-space-6); display: flex; flex-direction: column; gap: var(--ft-space-2); }
+.stuck__item { padding-left: var(--ft-space-1); }
+.stuck__number { color: var(--ft-fg-muted); }
+.stuck__meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ft-space-1) var(--ft-space-3); color: var(--ft-fg-muted); }
+.stuck__repo { font-weight: 600; color: var(--ft-fg); }
+.stuck__days { color: var(--ft-fg); }
+
+/* Exit links to other lab products: plain links only. */
+.exits { margin-top: var(--ft-space-6); }
+.exits__list { display: flex; flex-wrap: wrap; gap: var(--ft-space-2) var(--ft-space-4); }

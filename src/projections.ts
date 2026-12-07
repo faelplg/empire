@@ -52,11 +52,26 @@ export function milestonesAtRisk(snapshot: Snapshot, now: Date) {
 export function queue(snapshot: Snapshot) {
   return { prs: snapshot.prs, items: snapshot.items.filter(i => i.state === 'OPEN' && i.status === 'Em review') };
 }
+// Stuck work (issue #3, 2026-12-07): an open item in the current wave (Próximo,
+// Em andamento or Em review) whose Status has not changed for STUCK_DAYS days or
+// more. The age comes only from status_changed_at (the Status field's updatedAt);
+// an item without it is never stuck, since its age is unknown. Oldest first.
+export const STUCK_DAYS = 7;
+const WAVE_STATUSES = ['Próximo', 'Em andamento', 'Em review'];
 export function staleItems(snapshot: Snapshot, now: Date) {
-  return snapshot.items.filter(i => i.state === 'OPEN' && ['Próximo','Em andamento'].includes(i.status ?? '') &&
-    i.status_changed_at !== null && now.getTime() - Date.parse(i.status_changed_at) > 5 * DAY)
-    .map(item => ({ item, days: Math.floor((now.getTime() - Date.parse(item.status_changed_at!)) / DAY) }))
-    .toSorted((a,b) => b.days - a.days);
+  return snapshot.items.flatMap(item => {
+    if (item.state !== 'OPEN' || !WAVE_STATUSES.includes(item.status ?? '') || item.status_changed_at === null) return [];
+    const changed = Date.parse(item.status_changed_at);
+    const days = Math.floor((now.getTime() - changed) / DAY);
+    return Number.isFinite(changed) && days >= STUCK_DAYS ? [{ item, days, changed }] : [];
+  }).toSorted((a, b) => a.changed - b.changed).map(({ item, days }) => ({ item, days }));
+}
+export type StaleItem = ReturnType<typeof staleItems>[number];
+// The Stuck work module's data. nodata when the projection could not be computed,
+// so the module never shows a number it did not just read.
+export type StuckWork = { status: 'read'; items: StaleItem[] } | { status: 'nodata' };
+export function stuckWork(snapshot: Snapshot, now: Date): StuckWork {
+  try { return { status: 'read', items: staleItems(snapshot, now) }; } catch { return { status: 'nodata' }; }
 }
 export function projectSnapshot(snapshot: Snapshot, now: Date) {
   return { latestProjectStatus: latestProjectStatus(snapshot), milestonesAtRisk: milestonesAtRisk(snapshot, now), ...currentWave(snapshot), queue: queue(snapshot), staleItems: staleItems(snapshot, now) };

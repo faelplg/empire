@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { currentWave, milestonesAtRisk, queue, staleItems, deadlineTime, projectSnapshot } from '../src/projections';
+import { currentWave, milestonesAtRisk, queue, staleItems, stuckWork, deadlineTime, projectSnapshot, STUCK_DAYS } from '../src/projections';
 import { parseSnapshot } from '../src/snapshot';
 import raw from '../fixtures/snapshot.json';
 import expected from '../fixtures/projections.json';
@@ -39,13 +39,37 @@ test('queue contains PRs and open review board content', () => {
   expect(queue(snapshot).items.map(i => i.id)).toEqual(expected.queueItems);
   expect(queue(snapshot).prs).toEqual(snapshot.prs);
 });
-test('stale uses Status timestamp, strict five-day boundary and excludes review', () => {
+test('stuck uses the Status timestamp: wave items (Próximo, Em andamento, Em review) 7 days or more, never others', () => {
+  expect(STUCK_DAYS).toBe(7);
+  // Fixture: 0 Em andamento, 1 Em review, 2 Próximo, all 21 days; 3 Backlog, 4 empty Status, 5 closed Pronto.
   expect(staleItems(snapshot,now).map(s => s.item.id)).toEqual(expected.staleItems);
+  expect(staleItems(snapshot,now).map(s => s.days)).toEqual([21,21,21]);
+  const at = (ms: number) => new Date(now.getTime()-ms).toISOString();
   const s = structuredClone(snapshot);
-  s.items[0]!.status_changed_at = new Date(now.getTime()-5*86400000).toISOString();
+  // Boundary: exactly 7 days is stuck; one millisecond less is not.
+  s.items[0]!.status_changed_at = at(7*86400000);
+  s.items[1]!.status_changed_at = at(7*86400000-1);
   s.items[2]!.status_changed_at = null;
-  expect(staleItems(s,now)).toEqual([]);
+  expect(staleItems(s,now).map(x => ({id:x.item.id,days:x.days}))).toEqual([{id:'0',days:7}]);
+  // Backlog, empty Status and closed items never count, however old.
+  const old = structuredClone(snapshot);
+  for (const item of old.items) item.status_changed_at = at(400*86400000);
+  old.items[4]!.status = null;
+  expect(staleItems(old,now).map(x => x.item.id)).toEqual(['0','1','2']);
+  old.items[0]!.state = 'CLOSED';
+  expect(staleItems(old,now).map(x => x.item.id)).toEqual(['1','2']);
+  // No holder is ever produced.
   expect(JSON.stringify(staleItems(snapshot,now))).not.toContain('holder');
+});
+test('stuck work: empty board, items without status_changed_at and a failed projection', () => {
+  expect(stuckWork({...snapshot,items:[]},now)).toEqual({status:'read',items:[]});
+  const unknown = structuredClone(snapshot);
+  for (const item of unknown.items) item.status_changed_at = null;
+  expect(stuckWork(unknown,now)).toEqual({status:'read',items:[]});
+  const unparsable = structuredClone(snapshot); unparsable.items[0]!.status_changed_at = 'not a date';
+  expect(stuckWork(unparsable,now)).toMatchObject({status:'read',items:[{item:{id:'1'}},{item:{id:'2'}}]});
+  const broken = {...snapshot,items:null} as unknown as typeof snapshot;
+  expect(stuckWork(broken,now)).toEqual({status:'nodata'});
 });
 test('date-only targets expire at the end of their Sao Paulo calendar day', () => {
   const s = structuredClone(snapshot); s.statusUpdates = [];
@@ -72,11 +96,13 @@ test('orders multiple milestones by deadline including mixed date-only and exact
   ];
   expect(milestonesAtRisk(s,now).map(m => m.title)).toEqual(['early','middle','late']);
 });
-test('orders stale items by different Status ages, oldest first', () => {
+test('orders stuck items by Status age, oldest first, to the minute', () => {
   const s = structuredClone(snapshot);
-  s.items = [6,10,8].map(days => ({...s.items[0]!,id:String(days),status_changed_at:new Date(now.getTime()-days*86400000).toISOString()}));
+  const at = (days: number, minutes = 0) => new Date(now.getTime()-days*86400000-minutes*60000).toISOString();
+  s.items = [[7,0],[10,0],[8,0],[10,30]].map(([days,minutes],i) => ({...s.items[0]!,id:`${days}.${minutes}`,status_changed_at:at(days!,minutes),
+    status:['Em andamento','Em review','Próximo','Em andamento'][i]!}));
   expect(staleItems(s,now).map(s => ({id:s.item.id,days:s.days}))).toEqual([
-    {id:'10',days:10},{id:'8',days:8},{id:'6',days:6},
+    {id:'10.30',days:10},{id:'10.0',days:10},{id:'8.0',days:8},{id:'7.0',days:7},
   ]);
 });
 test('deadline helper maps date-only values to Sao Paulo end-of-day and preserves ISO instants', () => {

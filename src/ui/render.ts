@@ -1,12 +1,21 @@
 // Server-rendered overview (Cdo slice 1). Pure functions, no client JavaScript.
-import { formatReadAt, type buildOverview } from '../overview';
+import { formatReadAt, BOARD_URL, type buildOverview } from '../overview';
 import type { BoardItem, PullRequest } from '../snapshot';
 import type { DemerzelPanel, DemerzelTask, ProjectStatus } from '../demerzel';
-import { STATES, STATE_ORDER, HARNESS_STATES, glyph, harnessGlyph, queueMarker, ciState, type StateKey, type HarnessKey } from './states';
+import { STATES, STATE_ORDER, HARNESS_STATES, NODATA, glyph, harnessGlyph, queueMarker, nodataGlyph, ciState, type StateKey, type HarnessKey } from './states';
+import { STUCK_DAYS, type StuckWork } from '../projections';
 
 export type Overview = ReturnType<typeof buildOverview>;
 export interface Filters { repository: string | null; frente: string | null }
-export interface RenderOptions { sample?: boolean; now?: Date; filters?: Partial<Filters> }
+export interface ExitLink { label: string; url: string }
+export interface RenderOptions { sample?: boolean; now?: Date; filters?: Partial<Filters>; exits?: ExitLink[] }
+
+// Exit links to other lab products (issue #3, AC4): plain links, never a re-render.
+// Only URLs confirmed from the products' own repositories belong here. As of
+// 2026-12-07 neither has one: the Demerzel cockpit (faelplg/demerzel#33) is not
+// built, and the architecture-systems showcase is only served locally by its
+// preview script. So the list is empty and the page renders no exit links.
+export const EXIT_LINKS: ExitLink[] = [];
 
 const DAY = 86_400_000;
 const TITLE = 'Empire overview';
@@ -133,14 +142,17 @@ ${items ? `<ul class="milestones">${items}</ul>` : '<p class="empty">No mileston
 }
 
 const STATUS_WORD: Record<string, string> = { 'Próximo': 'Next', Backlog: 'Backlog' };
-function rowState(item: BoardItem, stale: Map<string, number>): string {
-  const days = stale.get(item.id);
-  if (days !== undefined) return stateBadge('stuck', plural(days, 'day'));
+// The item's board Status as a chip: a delivery state when one applies, otherwise
+// (Next, Backlog, empty Status) the board status word with the neutral queue marker.
+function boardStatus(item: BoardItem): string {
   if (item.status === 'Em andamento') return stateBadge('progress');
   if (item.status === 'Em review') return stateBadge('review');
-  // No delivery state applies (Next, Backlog, empty Status): the board status word with the neutral queue marker.
   const word = item.status === null ? 'No status' : STATUS_WORD[item.status] ?? item.status;
   return `<span class="state state--queue">${queueMarker()}<span class="state__word">${escapeHtml(word)}</span></span>`;
+}
+function rowState(item: BoardItem, stale: Map<string, number>): string {
+  const days = stale.get(item.id);
+  return days !== undefined ? stateBadge('stuck', plural(days, 'day')) : boardStatus(item);
 }
 
 function row(item: BoardItem, readAt: string, stale: Map<string, number>): string {
@@ -196,6 +208,52 @@ ${column('next', 'Next', 'Próximo', model.next)}
 ${column('later', 'Later', 'Other open items', model.later)}
 </div>
 </section>`;
+}
+
+// Stuck work (issue #3), in the module shape of the redesign proposal: one status
+// (glyph and word), a one-sentence headline, at most 3 items oldest first, exactly
+// one "open in source" link and the read time. When the data could not be read it
+// shows nodata and no number. No holder is shown: the board has no confirmed field
+// for who holds an item, and it is never inferred from commenters.
+export const STUCK_CAP = 3;
+function nodataBadge(): string {
+  return `<span class="state state--nodata">${nodataGlyph()}<span class="state__word">${NODATA.word}</span></span>`;
+}
+function stuckItem({ item, days }: { item: BoardItem; days: number }): string {
+  return `<li class="stuck__item">
+<p class="stuck__title">${link(item.url, item.title)} <span class="stuck__number">${escapeHtml(shortName(item.repository))}#${item.number}</span></p>
+<p class="stuck__meta"><span class="stuck__repo">${escapeHtml(shortName(item.repository))}</span> <span class="stuck__days">${plural(days, 'day')} waiting</span> ${boardStatus(item)}</p>
+</li>`;
+}
+export function stuckModule(stuck: StuckWork, readAt: string | null, source: string = BOARD_URL): string {
+  const head = '<h2 id="stuck-title">Stuck work</h2>';
+  if (stuck.status === 'nodata' || readAt === null) {
+    return `<section class="module stuck" aria-labelledby="stuck-title">
+${head}
+<p class="module__status">${nodataBadge()} <strong class="module__headline">The board read failed, so stuck work is unknown.</strong></p>
+<p class="module__read">not read</p>
+<p class="module__open">${link(source, 'Open the board')}</p>
+</section>`;
+  }
+  const total = stuck.items.length;
+  const status = total ? stateBadge('stuck') : stateBadge('done', '', 'OK');
+  const headline = total ? `${total} ${total === 1 ? 'item' : 'items'} stuck` : 'Nothing stuck';
+  const shown = stuck.items.slice(0, STUCK_CAP);
+  const list = shown.length
+    ? `<ol class="stuck__items" aria-label="Stuck items, oldest first">${shown.map(stuckItem).join('\n')}</ol>` : '';
+  const open = total > STUCK_CAP ? `Open all ${total} on the board` : 'Open the board';
+  return `<section class="module stuck" aria-labelledby="stuck-title">
+${head}
+<p class="module__status">${status} <strong class="module__headline">${headline}</strong></p>
+<p class="module__read">${escapeHtml(readAt)} · no Status change for ${STUCK_DAYS} days or more, oldest first</p>
+${list}
+<p class="module__open">${link(source, open)}</p>
+</section>`;
+}
+
+function exitLinks(exits: ExitLink[]): string {
+  const items = exits.flatMap(e => safeUrl(e.url) ? [`<li>${link(e.url, e.label)}</li>`] : []);
+  return items.length ? `<nav class="exits" aria-label="Other lab products"><ul class="exits__list">${items.join('')}</ul></nav>` : '';
 }
 
 // U7: Demerzel tasks, read only. Every way the read can fail is said in text, and
@@ -272,10 +330,12 @@ ${intro(model, options.sample ?? false)}
 <div class="layout">
 <main class="main">
 ${risk(model)}
+${stuckModule(model.stuckWork, model.readAt, model.source)}
 ${wave(model, filters)}
 </main>
 ${health(model)}
 </div>
+${exitLinks(options.exits ?? EXIT_LINKS)}
 </div>`);
 }
 
@@ -285,6 +345,7 @@ export function renderErrorPage(): string {
 <h1>Could not read the board</h1>
 <p>Empire could not read GitHub, so it shows no data rather than partial data.</p>
 <p><a href="/?refresh=1">Retry</a></p>
+${stuckModule({ status: 'nodata' }, null)}
 </main>
 </div>`, 'Empire overview: read failed');
 }

@@ -3,14 +3,14 @@
 import { test, expect } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { readTokens, token, contrast, rgb, type Theme } from './support/color';
-import { STATES, STATE_ORDER, HARNESS_STATES, HARNESS_ORDER } from '../src/ui/states';
+import { STATES, STATE_ORDER, HARNESS_STATES, HARNESS_ORDER, NODATA } from '../src/ui/states';
 
 const tokens = readTokens();
 const THEMES: Theme[] = ['light', 'dark'];
 // Every surface Empire paints: page canvas, band, cards and fields, health panel.
 const SURFACES = ['--ft-bg', '--ft-bg-raised', '--ft-bg-sunken'];
-// Harness states (U7) use a body text token, so they are held to the text ratio too.
-const TEXT = [...new Set([...STATE_ORDER.map(k => STATES[k].token), ...HARNESS_ORDER.map(k => HARNESS_STATES[k].token), '--ft-fg', '--ft-fg-muted', '--ft-accent'])];
+// Harness states (U7) and the module nodata state (issue #3) use text tokens, so they are held to the text ratio too.
+const TEXT = [...new Set([...STATE_ORDER.map(k => STATES[k].token), ...HARNESS_ORDER.map(k => HARNESS_STATES[k].token), NODATA.token, '--ft-fg', '--ft-fg-muted', '--ft-accent'])];
 const NON_TEXT = ['--ft-line-control', '--empire-focus-ring'];
 
 function ratios(foreground: string[], minimum: number) {
