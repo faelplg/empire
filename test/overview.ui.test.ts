@@ -66,10 +66,10 @@ test('band is the first landmark and milestones at risk come before the columns'
   for (const id of ['now', 'next', 'later']) expect(risk).toBeLessThan(html.indexOf(`id="column-${id}"`));
   const milestone = section(html, 'risk');
   expect(text(milestone)).toContain('radiant v1.0');
-  // Fixture: Target 2026-12-11 (end of day, Sao Paulo) and dueOn 2026-12-11T00:00Z; the dueOn is earlier.
+  // Target and dueOn fall on the same Sao Paulo day; on a tie, Target wins.
   const facts = text(/<p class="milestone__facts">[\s\S]*?<\/p>/.exec(milestone)![0]);
-  expect(facts).toContain('dueOn 2026-12-11');
-  expect(facts).not.toContain('Target');
+  expect(facts).toContain('Target 2026-12-11');
+  expect(facts).not.toContain('dueOn');
   expect(text(milestone)).toContain('At risk');
   expect(milestone).toContain('data-shape="risk"');
   // The project status lives in its banner, never on a milestone card.
