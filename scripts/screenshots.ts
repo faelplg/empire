@@ -6,7 +6,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { startServer } from '../src/server';
 import type { Snapshot } from '../src/snapshot';
-import { launch, chromePath, sampleSnapshot, type Page } from './browser';
+import { launch, chromePath, sampleSnapshot, sampleDemerzel, type Page } from './browser';
 
 const outDir = process.argv[2] ?? '';
 if (!outDir) { console.error('Usage: bun run scripts/screenshots.ts <outDir>'); process.exit(2); }
@@ -26,7 +26,8 @@ async function shoot(page: Page, file: string, width: number, height: number, fu
 }
 
 async function run(prefix: string, load: (() => Promise<Snapshot>) | undefined, sample: boolean) {
-  const server = startServer({ port: 0, load, sample });
+  // Sample prints use the fixture Demerzel panel; live prints read the live one.
+  const server = startServer({ port: 0, load, sample, ...(sample ? { demerzel: sampleDemerzel } : {}) });
   const browser = await launch();
   const { page } = browser;
   const url = `http://127.0.0.1:${server.port}/`;

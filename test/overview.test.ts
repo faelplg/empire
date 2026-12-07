@@ -3,7 +3,7 @@ import { buildOverview, formatReadAt } from '../src/overview';
 import { parseSnapshot } from '../src/snapshot';
 import raw from '../fixtures/snapshot.json';
 import expected from '../fixtures/projections.json';
-test('overview composes queue, risk first, wave and source-labelled health without Demerzel', () => {
+test('overview composes queue, risk first, wave and source-labelled health; Demerzel only when read', () => {
   const s = parseSnapshot(raw); const overview = buildOverview(s,new Date(expected.now));
   expect(overview.waitingOnRafael).toMatchObject({n:2,cap:3,draftCount:1});
   expect(overview.waitingOnRafael.oldest?.number).toBe(7);
@@ -15,7 +15,7 @@ test('overview composes queue, risk first, wave and source-labelled health witho
   expect(overview.later.map(i => i.id)).toEqual(expected.wave.later);
   for (const datum of overview.health) if (!datum.source) expect(datum.sourceNote).toBe('source not confirmed');
   expect(overview.health[1]?.sourceNote).toBe('source not confirmed');
-  expect(overview).not.toHaveProperty('demerzel');
+  expect(overview.demerzel).toBeNull();
   expect(buildOverview({...s, ci:[]},new Date(expected.now)).health).toEqual([]);
 });
 test('read timestamp is Sao Paulo time including midnight boundary', () => {

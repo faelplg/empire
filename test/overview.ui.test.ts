@@ -159,16 +159,33 @@ test('OFF_TRACK shows the banner once; ON_TRACK and no update show no risk banne
   for (const statusUpdates of [[update('ON_TRACK')], []]) {
     const html = page({ ...snapshot, statusUpdates });
     expect(banners(html)).toBe(0);
-    expect(html).not.toMatch(/Project status|ON_TRACK|AT_RISK|OFF_TRACK|on track|off track/i);
+    expect(html).not.toMatch(/Project status:|ON_TRACK|AT_RISK|OFF_TRACK|on track|off track/i);
   }
   // Only the latest update counts: an older AT_RISK under a newer ON_TRACK shows nothing.
   const newer = page({ ...snapshot, statusUpdates: [update('AT_RISK'), { ...update('ON_TRACK'), createdAt: '2026-12-05T12:00:00Z' }] });
   expect(banners(newer)).toBe(0);
 });
 
+test('the latest project update date is its Brasilia day, while deadlines keep the date they were set to', () => {
+  // 01:30 UTC on Dec 5 is still Dec 4 in Brasilia (UTC-3); 03:30 UTC is Dec 5 in both.
+  const at = (createdAt: string) => {
+    const html = page(far({ ...snapshot, statusUpdates: [{ ...update('AT_RISK'), createdAt }] }));
+    return text(html.slice(html.indexOf('<div class="project-status"'), html.indexOf('<header class="band"')));
+  };
+  expect(at('2026-12-05T01:30:00Z')).toContain('latest project update 2026-12-04');
+  expect(at('2026-12-05T02:59:59Z')).toContain('latest project update 2026-12-04');
+  expect(at('2026-12-05T03:00:00Z')).toContain('latest project update 2026-12-05');
+  expect(at('2026-12-04T23:30:00-03:00')).toContain('latest project update 2026-12-04');
+  // A milestone dueOn arrives as a midnight UTC timestamp; its picked date is kept.
+  const s = structuredClone(snapshot);
+  for (const item of s.items) item.target = null;
+  const facts = section(page(s), 'risk');
+  expect(text(facts)).toContain('dueOn 2026-12-11');
+});
+
 test('a milestone without a status update read never invents a project status', () => {
   const html = section(page({ ...snapshot, statusUpdates: [] }), 'risk');
-  expect(text(html)).toContain('no status update read');
+  expect(text(html)).toContain('no project status update read');
   expect(html).not.toMatch(/ON_TRACK|AT_RISK|OFF_TRACK|on track|off track/i);
 });
 
@@ -369,7 +386,7 @@ test('a failed refresh after a good read shows the error page, not stale or part
 });
 
 test('real loopback server serves the overview and stylesheet', async () => {
-  const server = startServer({ port: 0, load: async () => snapshot });
+  const server = startServer({ port: 0, load: async () => snapshot, demerzel: null });
   try {
     const base = `http://127.0.0.1:${server.port}`;
     const html = await (await fetch(`${base}/`)).text();

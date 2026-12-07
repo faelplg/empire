@@ -1,0 +1,11 @@
+{
+  "ok": false,
+  "command": "status",
+  "tasks": [],
+  "refusal": {
+    "code": "backend-unavailable",
+    "message": "o backend não está rodando ou não é compatível",
+    "next": "Suba o servidor do herdr na sessão configurada e rode de novo.",
+    "hold": false
+  }
+}

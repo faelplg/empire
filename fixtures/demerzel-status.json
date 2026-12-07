@@ -1,0 +1,387 @@
+{
+  "ok": true,
+  "command": "status",
+  "tasks": [
+    {
+      "id": "TC-0007.1",
+      "lifecycle": "launched",
+      "agent": "working",
+      "report": "absent",
+      "interrupted": false,
+      "harness": "codex",
+      "model": "gpt-5.5",
+      "effort": {
+        "requested": "medium",
+        "applied": "medium",
+        "omitted_reason": null
+      },
+      "branch": "demerzel/TC-0007.1",
+      "base": {
+        "ref": "main",
+        "commit": "3550f15c0ffee0000000000000000000000000ab"
+      },
+      "worktree": "/Users/example/.local/state/demerzel/projects/radiant-0123456789ab/worktrees/TC-0007.1",
+      "backend_ids": {
+        "workspace": "w1",
+        "tab": "t-TC-0007.1",
+        "pane": "p-TC-0007.1"
+      },
+      "agent_name": "dz-0123456789abcdef",
+      "request_sent": true,
+      "created": [],
+      "provenance": {
+        "contract": "docs/project/contracts/TC-0007.md",
+        "unit": "TC-0007.1",
+        "rule": "default"
+      },
+      "backend_error": null,
+      "launch_error": null,
+      "preparation": null,
+      "created_at": "2026-12-05T13:00:00.000Z",
+      "updated_at": "2026-12-05T15:30:00.000Z"
+    },
+    {
+      "id": "TC-0007.2",
+      "lifecycle": "launched",
+      "agent": "blocked",
+      "report": "absent",
+      "interrupted": false,
+      "harness": "claude-code",
+      "model": "claude-opus-5-5",
+      "effort": {
+        "requested": "medium",
+        "applied": "medium",
+        "omitted_reason": null
+      },
+      "branch": "demerzel/TC-0007.2",
+      "base": {
+        "ref": "main",
+        "commit": "3550f15c0ffee0000000000000000000000000ab"
+      },
+      "worktree": "/Users/example/.local/state/demerzel/projects/radiant-0123456789ab/worktrees/TC-0007.2",
+      "backend_ids": {
+        "workspace": "w1",
+        "tab": "t-TC-0007.2",
+        "pane": "p-TC-0007.2"
+      },
+      "agent_name": "dz-0123456789abcdef",
+      "request_sent": true,
+      "created": [],
+      "provenance": {
+        "contract": "docs/project/contracts/TC-0007.md",
+        "unit": "TC-0007.2",
+        "rule": "default"
+      },
+      "backend_error": null,
+      "launch_error": null,
+      "preparation": null,
+      "created_at": "2026-12-05T13:00:00.000Z",
+      "updated_at": "2026-12-05T15:30:00.000Z"
+    },
+    {
+      "id": "TC-0007.3",
+      "lifecycle": "launched",
+      "agent": "idle",
+      "report": "present",
+      "interrupted": false,
+      "harness": "codex",
+      "model": "gpt-5.5",
+      "effort": {
+        "requested": "medium",
+        "applied": "medium",
+        "omitted_reason": null
+      },
+      "branch": "demerzel/TC-0007.3",
+      "base": {
+        "ref": "main",
+        "commit": "3550f15c0ffee0000000000000000000000000ab"
+      },
+      "worktree": "/Users/example/.local/state/demerzel/projects/radiant-0123456789ab/worktrees/TC-0007.3",
+      "backend_ids": {
+        "workspace": "w1",
+        "tab": "t-TC-0007.3",
+        "pane": "p-TC-0007.3"
+      },
+      "agent_name": "dz-0123456789abcdef",
+      "request_sent": true,
+      "created": [],
+      "provenance": {
+        "contract": "docs/project/contracts/TC-0007.md",
+        "unit": "TC-0007.3",
+        "rule": "default"
+      },
+      "backend_error": null,
+      "launch_error": null,
+      "preparation": null,
+      "created_at": "2026-12-05T13:00:00.000Z",
+      "updated_at": "2026-12-05T15:30:00.000Z"
+    },
+    {
+      "id": "TC-0007.4",
+      "lifecycle": "launched",
+      "agent": "idle",
+      "report": "absent",
+      "interrupted": false,
+      "harness": "codex",
+      "model": "gpt-5.5",
+      "effort": {
+        "requested": "medium",
+        "applied": "medium",
+        "omitted_reason": null
+      },
+      "branch": "demerzel/TC-0007.4",
+      "base": {
+        "ref": "main",
+        "commit": "3550f15c0ffee0000000000000000000000000ab"
+      },
+      "worktree": "/Users/example/.local/state/demerzel/projects/radiant-0123456789ab/worktrees/TC-0007.4",
+      "backend_ids": {
+        "workspace": "w1",
+        "tab": "t-TC-0007.4",
+        "pane": "p-TC-0007.4"
+      },
+      "agent_name": "dz-0123456789abcdef",
+      "request_sent": true,
+      "created": [],
+      "provenance": {
+        "contract": "docs/project/contracts/TC-0007.md",
+        "unit": "TC-0007.4",
+        "rule": "default"
+      },
+      "backend_error": null,
+      "launch_error": null,
+      "preparation": null,
+      "created_at": "2026-12-05T13:00:00.000Z",
+      "updated_at": "2026-12-05T15:30:00.000Z"
+    },
+    {
+      "id": "TC-0007.5",
+      "lifecycle": "launched",
+      "agent": "lost",
+      "report": "absent",
+      "interrupted": false,
+      "harness": "codex",
+      "model": "gpt-5.5",
+      "effort": {
+        "requested": "medium",
+        "applied": "medium",
+        "omitted_reason": null
+      },
+      "branch": "demerzel/TC-0007.5",
+      "base": {
+        "ref": "main",
+        "commit": "3550f15c0ffee0000000000000000000000000ab"
+      },
+      "worktree": "/Users/example/.local/state/demerzel/projects/radiant-0123456789ab/worktrees/TC-0007.5",
+      "backend_ids": {
+        "workspace": "w1",
+        "tab": "t-TC-0007.5",
+        "pane": "p-TC-0007.5"
+      },
+      "agent_name": "dz-0123456789abcdef",
+      "request_sent": true,
+      "created": [],
+      "provenance": {
+        "contract": "docs/project/contracts/TC-0007.md",
+        "unit": "TC-0007.5",
+        "rule": "default"
+      },
+      "backend_error": null,
+      "launch_error": null,
+      "preparation": null,
+      "created_at": "2026-12-05T13:00:00.000Z",
+      "updated_at": "2026-12-05T15:30:00.000Z"
+    },
+    {
+      "id": "TC-0007.6",
+      "lifecycle": "collected",
+      "agent": "unknown",
+      "report": "present",
+      "interrupted": false,
+      "harness": "codex",
+      "model": "gpt-5.5",
+      "effort": {
+        "requested": "medium",
+        "applied": "medium",
+        "omitted_reason": null
+      },
+      "branch": "demerzel/TC-0007.6",
+      "base": {
+        "ref": "main",
+        "commit": "3550f15c0ffee0000000000000000000000000ab"
+      },
+      "worktree": "/Users/example/.local/state/demerzel/projects/radiant-0123456789ab/worktrees/TC-0007.6",
+      "backend_ids": {
+        "workspace": "w1",
+        "tab": "t-TC-0007.6",
+        "pane": "p-TC-0007.6"
+      },
+      "agent_name": "dz-0123456789abcdef",
+      "request_sent": true,
+      "created": [],
+      "provenance": {
+        "contract": "docs/project/contracts/TC-0007.md",
+        "unit": "TC-0007.6",
+        "rule": "default"
+      },
+      "backend_error": "herdr agent list: timed out",
+      "launch_error": null,
+      "preparation": null,
+      "created_at": "2026-12-05T13:00:00.000Z",
+      "updated_at": "2026-12-05T15:30:00.000Z"
+    },
+    {
+      "id": "TC-0007.7",
+      "lifecycle": "launching",
+      "agent": null,
+      "report": null,
+      "interrupted": false,
+      "harness": "codex",
+      "model": "gpt-5.5",
+      "effort": {
+        "requested": "medium",
+        "applied": "medium",
+        "omitted_reason": null
+      },
+      "branch": "demerzel/TC-0007.7",
+      "base": {
+        "ref": "main",
+        "commit": "3550f15c0ffee0000000000000000000000000ab"
+      },
+      "worktree": "/Users/example/.local/state/demerzel/projects/radiant-0123456789ab/worktrees/TC-0007.7",
+      "backend_ids": {
+        "workspace": "w1",
+        "tab": null,
+        "pane": null
+      },
+      "agent_name": "dz-0123456789abcdef",
+      "request_sent": false,
+      "created": [],
+      "provenance": {
+        "contract": "docs/project/contracts/TC-0007.md",
+        "unit": "TC-0007.7",
+        "rule": "default"
+      },
+      "backend_error": null,
+      "launch_error": null,
+      "preparation": null,
+      "created_at": "2026-12-05T13:00:00.000Z",
+      "updated_at": "2026-12-05T15:30:00.000Z"
+    },
+    {
+      "id": "TC-0007.8",
+      "lifecycle": "launching",
+      "agent": null,
+      "report": null,
+      "interrupted": true,
+      "harness": "codex",
+      "model": "gpt-5.5",
+      "effort": {
+        "requested": "medium",
+        "applied": "medium",
+        "omitted_reason": null
+      },
+      "branch": "demerzel/TC-0007.8",
+      "base": {
+        "ref": "main",
+        "commit": "3550f15c0ffee0000000000000000000000000ab"
+      },
+      "worktree": "/Users/example/.local/state/demerzel/projects/radiant-0123456789ab/worktrees/TC-0007.8",
+      "backend_ids": {
+        "workspace": "w1",
+        "tab": null,
+        "pane": null
+      },
+      "agent_name": "dz-0123456789abcdef",
+      "request_sent": false,
+      "created": [],
+      "provenance": {
+        "contract": "docs/project/contracts/TC-0007.md",
+        "unit": "TC-0007.8",
+        "rule": "default"
+      },
+      "backend_error": null,
+      "launch_error": null,
+      "preparation": null,
+      "created_at": "2026-12-05T13:00:00.000Z",
+      "updated_at": "2026-12-05T15:30:00.000Z"
+    },
+    {
+      "id": "TC-0007.9",
+      "lifecycle": "launch-failed",
+      "agent": null,
+      "report": null,
+      "interrupted": false,
+      "harness": "codex",
+      "model": "gpt-5.5",
+      "effort": {
+        "requested": "medium",
+        "applied": "medium",
+        "omitted_reason": null
+      },
+      "branch": "demerzel/TC-0007.9",
+      "base": {
+        "ref": "main",
+        "commit": "3550f15c0ffee0000000000000000000000000ab"
+      },
+      "worktree": "/Users/example/.local/state/demerzel/projects/radiant-0123456789ab/worktrees/TC-0007.9",
+      "backend_ids": {
+        "workspace": "w1",
+        "tab": null,
+        "pane": null
+      },
+      "agent_name": "dz-0123456789abcdef",
+      "request_sent": false,
+      "created": [],
+      "provenance": {
+        "contract": "docs/project/contracts/TC-0007.md",
+        "unit": "TC-0007.9",
+        "rule": "default"
+      },
+      "backend_error": null,
+      "launch_error": "preparation failed",
+      "preparation": null,
+      "created_at": "2026-12-05T13:00:00.000Z",
+      "updated_at": "2026-12-05T15:30:00.000Z"
+    },
+    {
+      "id": "TC-0006.1",
+      "lifecycle": "closed",
+      "agent": null,
+      "report": null,
+      "interrupted": false,
+      "harness": "codex",
+      "model": "gpt-5.5",
+      "effort": {
+        "requested": "medium",
+        "applied": "medium",
+        "omitted_reason": null
+      },
+      "branch": "demerzel/TC-0006.1",
+      "base": {
+        "ref": "main",
+        "commit": "3550f15c0ffee0000000000000000000000000ab"
+      },
+      "worktree": "/Users/example/.local/state/demerzel/projects/radiant-0123456789ab/worktrees/TC-0006.1",
+      "backend_ids": {
+        "workspace": "w1",
+        "tab": null,
+        "pane": null
+      },
+      "agent_name": "dz-0123456789abcdef",
+      "request_sent": false,
+      "created": [],
+      "provenance": {
+        "contract": "docs/project/contracts/TC-0007.md",
+        "unit": "TC-0006.1",
+        "rule": "default"
+      },
+      "backend_error": null,
+      "launch_error": null,
+      "preparation": null,
+      "created_at": "2026-12-05T13:00:00.000Z",
+      "updated_at": "2026-12-05T15:30:00.000Z"
+    }
+  ],
+  "refusal": null
+}

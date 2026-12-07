@@ -1,8 +1,8 @@
 // Meaning is never color alone (WCAG 1.4.1, Cdo slice 1 criterion 3).
 import { test, expect } from 'bun:test';
-import { STATES, STATE_ORDER, glyph, queueMarker } from '../src/ui/states';
+import { STATES, STATE_ORDER, HARNESS_STATES, HARNESS_ORDER, glyph, harnessGlyph, queueMarker } from '../src/ui/states';
 import { canonicalGeometry } from './support/geometry';
-import { renderOverviewPage, stateBadge } from '../src/ui/render';
+import { renderOverviewPage, stateBadge, harnessBadge } from '../src/ui/render';
 import { buildOverview } from '../src/overview';
 import { parseSnapshot } from '../src/snapshot';
 import { readTokens, token, rgb, toLinear, fromLinear, contrast, type RGB, type Theme } from './support/color';
@@ -87,4 +87,30 @@ test('under grey, protanopia and deuteranopia the 7 states stay distinct by glyp
   }
   // Informational: color alone may collapse under simulation; glyph and word do not.
   console.log(`State colors under simulation, minimum pairwise CIE76 distance: ${report.join('; ')}`);
+});
+
+// Harness states from Demerzel (U7, Cdo slice 4): word plus glyph, and never a
+// delivery glyph or the queue marker reused with another meaning.
+test('eight harness states, each with a unique word and a glyph unlike every delivery glyph and the queue marker', () => {
+  const harness = HARNESS_ORDER.map(k => ({ key: k, word: HARNESS_STATES[k].word, shape: canonicalGeometry(HARNESS_STATES[k].shape) }));
+  expect(harness.map(h => h.word)).toEqual(['Working', 'Blocked', 'Idle', 'Unknown', 'Lost', 'Launching', 'Interrupted', 'Launch failed']);
+  expect(new Set(harness.map(h => h.word)).size).toBe(8);
+  expect(new Set(harness.map(h => h.shape)).size).toBe(8);
+  const taken = new Set([...rendered.map(r => canonicalGeometry(r.shape)), canonicalGeometry(queueMarker())]);
+  for (const h of harness) expect(taken.has(h.shape), h.key).toBe(false);
+  const deliveryWords = new Set(STATE_ORDER.map(k => STATES[k].word));
+  for (const h of harness) expect(deliveryWords.has(h.word), h.key).toBe(false);
+  for (const key of HARNESS_ORDER) {
+    expect(harnessGlyph(key)).toContain('aria-hidden="true"');
+    expect(harnessBadge(key)).toContain(`<span class="state__word">${HARNESS_STATES[key].word}</span>`);
+  }
+});
+
+test('under grey, protanopia and deuteranopia harness glyphs stay visible at 3:1 on every surface', () => {
+  for (const theme of ['light', 'dark'] as Theme[]) for (const matrix of Object.values(MATRICES)) for (const key of HARNESS_ORDER) {
+    const color = simulate(rgb(token(tokens, HARNESS_STATES[key].token, theme)), matrix);
+    for (const surface of ['--ft-bg', '--ft-bg-raised', '--ft-bg-sunken']) {
+      expect(contrast(color, simulate(rgb(token(tokens, surface, theme)), matrix))).toBeGreaterThanOrEqual(3);
+    }
+  }
 });
