@@ -40,12 +40,13 @@ root), main checkout or linked worktree, and has a Demerzel registry
 (`$XDG_STATE_HOME/demerzel`, else `~/.local/state/demerzel`, keyed by the main
 checkout the way Demerzel keys it), Empire runs
 `demerzel status --all --json` in that checkout (set `EMPIRE_DEMERZEL_BIN` to
-use another binary). At most four commands run at once, the whole read has a
-3 second budget, and Empire reads at most 1 MB of each command's output. A
-command past either limit is killed with its process group before the page
-renders. If the read as a whole is still running past its deadline, Empire
-aborts it, which stops its commands, and starts no new Demerzel read while an
-earlier one is still running. This runs with each snapshot
+use another binary). At most four commands run at once. Each command has a
+3 second timeout and Empire reads at most 1 MB of its output; a command past
+either limit is killed with its process group. The page waits at most 4 seconds
+for the whole Demerzel read: the read has a 3.5 second budget of its own, and
+if it is still running then, Empire aborts it, which stops its commands, and
+waits the last 0.5 seconds for that cleanup. No new Demerzel read starts while
+an earlier one is still running. This runs with each snapshot
 read, so Refresh rereads it too. The panel lists the open tasks, those needing
 attention first, each with its harness state as a word and a glyph (Working,
 Blocked, Idle, Unknown, Lost, Launching, Interrupted, Launch failed) and

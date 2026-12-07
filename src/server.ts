@@ -5,7 +5,8 @@ import { buildOverview } from './overview';
 import { ghRunner, withDeadline, READ_DEADLINE_MS, type Runner } from './github/client';
 import { renderOverviewPage, renderErrorPage } from './ui/render';
 import { STYLESHEET } from './ui/assets';
-import { liveDemerzel, DEMERZEL_TIMEOUT_MS, type DemerzelPanel, type DemerzelSource } from './demerzel';
+import { liveDemerzel, DEMERZEL_DEADLINE_MS, DEMERZEL_GRACE_MS, type DemerzelPanel, type DemerzelSource } from './demerzel';
+export { DEMERZEL_DEADLINE_MS, DEMERZEL_GRACE_MS };
 export async function collectSnapshot(runner: Runner = ghRunner, deadlineMs = READ_DEADLINE_MS): Promise<Snapshot> {
   runner = withDeadline(runner, deadlineMs);
   const project = await readProject(runner);
@@ -20,11 +21,10 @@ const SNAPSHOT_ROUTES = ['/', '/api/snapshot', '/api/projections', '/api/refresh
 const HTML_POLICY = "default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 // The Demerzel panel (U7) is read with the snapshot, after it, and only when a
 // source is given. It never throws, so a missing or failing Demerzel never fails
-// the snapshot or the page. The deadline covers the source as a whole, beyond
-// each command's own timeout: past it the read is aborted, which stops and
-// reaps its commands, and the page waits at most the grace period for that.
-export const DEMERZEL_DEADLINE_MS = DEMERZEL_TIMEOUT_MS + 1_000;
-export const DEMERZEL_GRACE_MS = 1_000;
+// the snapshot or the page. The deadline bounds the whole read as the page sees
+// it, cleanup included: the read is aborted when only the grace period is left,
+// which stops and reaps its commands, and the page waits at most until the
+// deadline for that.
 const UNAVAILABLE: DemerzelPanel = { kind: 'unavailable' };
 const settleWithin = <T>(promise: Promise<T>, ms: number, fallback: T) => {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -47,10 +47,12 @@ export function createHandler(load: () => Promise<Snapshot> = collectSnapshot, c
     const tracked: Promise<unknown> = read.finally(() => { if (running === tracked) running = undefined; });
     running = tracked;
     const LATE = Symbol('late');
-    const first = await settleWithin<DemerzelPanel | typeof LATE>(read, ui.demerzelDeadlineMs ?? DEMERZEL_DEADLINE_MS, LATE);
+    const deadline = ui.demerzelDeadlineMs ?? DEMERZEL_DEADLINE_MS;
+    const grace = Math.min(ui.demerzelGraceMs ?? DEMERZEL_GRACE_MS, deadline);
+    const first = await settleWithin<DemerzelPanel | typeof LATE>(read, deadline - grace, LATE);
     if (first !== LATE) return first;
     controller.abort();
-    await settleWithin(read, ui.demerzelGraceMs ?? DEMERZEL_GRACE_MS, UNAVAILABLE);
+    await settleWithin(read, grace, UNAVAILABLE);
     return UNAVAILABLE;
   }
   async function refresh() {

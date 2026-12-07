@@ -1,12 +1,12 @@
 // U7: the read-only Demerzel status panel (issue #5, AC1 to AC5).
 // Only fixtures and throwaway local scripts run here: no Demerzel, no herdr.
-import { test, expect, afterAll } from 'bun:test';
+import { test, expect, afterAll, spyOn } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  STATUS_ARGS, DEMERZEL_TIMEOUT_MS, MAX_STATUS_BYTES, MAX_CONCURRENT_READS, demerzelConfig, readDemerzel, registryFor, mainCheckout, spawnStatus, toProjectStatus, parseEnvelope,
+  STATUS_ARGS, DEMERZEL_TIMEOUT_MS, DEMERZEL_BUDGET_MS, DEMERZEL_DEADLINE_MS, DEMERZEL_GRACE_MS, MAX_STATUS_BYTES, MAX_CONCURRENT_READS, demerzelConfig, readDemerzel, registryFor, mainCheckout, spawnStatus, toProjectStatus, parseEnvelope,
   type DemerzelConfig, type DemerzelPanel, type DemerzelSource, type Spawn, type RunResult,
 } from '../src/demerzel';
 import { buildOverview } from '../src/overview';
@@ -46,7 +46,7 @@ function layout(name: string, { registry = true, git = true, repos = ['radiant']
       mkdirSync(join(state, 'projects', key, 'tasks'), { recursive: true });
     }
   }
-  return { stateRoot: state, checkoutsRoot: checkouts, bin: 'demerzel', timeoutMs: DEMERZEL_TIMEOUT_MS, maxBytes: MAX_STATUS_BYTES };
+  return { stateRoot: state, checkoutsRoot: checkouts, bin: 'demerzel', timeoutMs: DEMERZEL_TIMEOUT_MS, budgetMs: DEMERZEL_BUDGET_MS, maxBytes: MAX_STATUS_BYTES };
 }
 function recorder(result: RunResult = exited(1, STATUS)) {
   const calls: { argv: string[]; cwd: string; timeoutMs: number; maxBytes: number }[] = [];
@@ -132,13 +132,13 @@ test('a linked worktree resolves to its main checkout exactly as git (and so Dem
   mkdirSync(join(state, 'projects', `radiant-${createHash('sha256').update(real).digest('hex').slice(0, 12)}`), { recursive: true });
   expect(registryFor(linked, state)?.checkout).toBe(realpathSync(linked));
   const { calls, spawn } = recorder();
-  const panel = await readDemerzel(['faelplg/radiant'], { stateRoot: state, checkoutsRoot: checkouts, bin: 'demerzel', timeoutMs: DEMERZEL_TIMEOUT_MS, maxBytes: MAX_STATUS_BYTES }, spawn);
+  const panel = await readDemerzel(['faelplg/radiant'], { stateRoot: state, checkoutsRoot: checkouts, bin: 'demerzel', timeoutMs: DEMERZEL_TIMEOUT_MS, budgetMs: DEMERZEL_BUDGET_MS, maxBytes: MAX_STATUS_BYTES }, spawn);
   expect(panel.kind).toBe('read');
   expect(calls.map(c => c.cwd)).toEqual([realpathSync(linked)]);
 });
 
 test('the configuration follows Demerzel: XDG_STATE_HOME when absolute, else ~/.local/state', () => {
-  expect(demerzelConfig({ HOME: '/Users/x' })).toEqual({ stateRoot: '/Users/x/.local/state/demerzel', checkoutsRoot: '/Users/x/workspaces/github', bin: 'demerzel', timeoutMs: DEMERZEL_TIMEOUT_MS, maxBytes: MAX_STATUS_BYTES });
+  expect(demerzelConfig({ HOME: '/Users/x' })).toEqual({ stateRoot: '/Users/x/.local/state/demerzel', checkoutsRoot: '/Users/x/workspaces/github', bin: 'demerzel', timeoutMs: DEMERZEL_TIMEOUT_MS, budgetMs: DEMERZEL_BUDGET_MS, maxBytes: MAX_STATUS_BYTES });
   expect(demerzelConfig({ HOME: '/Users/x', XDG_STATE_HOME: '/s', EMPIRE_CHECKOUTS_ROOT: '/c', EMPIRE_DEMERZEL_BIN: '/opt/demerzel' }))
     .toMatchObject({ stateRoot: '/s/demerzel', checkoutsRoot: '/c', bin: '/opt/demerzel' });
   expect(demerzelConfig({ HOME: '/Users/x', XDG_STATE_HOME: 'relative' })?.stateRoot).toBe('/Users/x/.local/state/demerzel');
@@ -259,22 +259,44 @@ test('AC2: oversized output through the overview handler still serves the full p
   for (const part of ['Waiting on Rafael: 2 of 3 PRs', 'Milestones at risk', 'Current wave', 'CI on the default branch', 'Bot routines']) expect(text(html)).toContain(part);
 });
 
-test('AC2: at most four commands run at once, and the timeout bounds the whole read', async () => {
+test('the per-command timeout and the whole-read budget are separate, and fit inside the server deadline', () => {
+  expect(DEMERZEL_TIMEOUT_MS).toBe(3_000);
+  expect(DEMERZEL_DEADLINE_MS).toBe(4_000);
+  expect(DEMERZEL_GRACE_MS).toBe(500);
+  expect(DEMERZEL_BUDGET_MS).toBe(DEMERZEL_DEADLINE_MS - DEMERZEL_GRACE_MS);
+  expect(DEMERZEL_BUDGET_MS).toBeGreaterThan(DEMERZEL_TIMEOUT_MS);
+});
+
+test('AC2: at most four commands run at once, and later batches of healthy commands are not cut at the per-command timeout', async () => {
   const repos = Array.from({ length: 9 }, (_, i) => `repo${i}`);
-  const config = { ...layout('many', { repos }), timeoutMs: 200 };
-  let running = 0; let peak = 0; const calls: number[] = [];
-  // Each fake command hangs until just past its own timeout.
+  // Each command answers in 150 ms, under its 200 ms timeout; three batches take
+  // about 450 ms, more than one timeout but inside the whole-read budget.
+  const config = { ...layout('many', { repos }), timeoutMs: 200, budgetMs: 2000 };
+  let running = 0; let peak = 0; const given: number[] = [];
   const spawn: Spawn = async (_argv, { timeoutMs }) => {
-    calls.push(timeoutMs); running++; peak = Math.max(peak, running);
-    await Bun.sleep(timeoutMs + 5); running--; return { kind: 'timeout' };
+    given.push(timeoutMs); running++; peak = Math.max(peak, running);
+    await Bun.sleep(150); running--; return exited(0, STATUS);
   };
-  const started = Date.now();
   const panel = await readDemerzel(repos.map(r => `faelplg/${r}`), config, spawn);
   expect(MAX_CONCURRENT_READS).toBe(4);
   expect(peak).toBe(4);
-  // The first four use up the budget; the other five time out without starting a process.
-  expect(calls.length).toBe(4);
-  expect(Date.now() - started).toBeLessThan(1000);
+  expect(given.length).toBe(9);
+  for (const timeoutMs of given) expect(timeoutMs).toBe(200);
+  expect(panel.kind === 'read' && panel.projects.map(p => p.outcome)).toEqual(Array(9).fill('read'));
+});
+
+test('AC2: the whole-read budget bounds the read: projects after it time out without starting a process', async () => {
+  const repos = Array.from({ length: 9 }, (_, i) => `slow${i}`);
+  const config = { ...layout('budget', { repos }), timeoutMs: 1000, budgetMs: 200 };
+  const given: number[] = [];
+  // Each fake command hangs until just past the timeout it was given.
+  const spawn: Spawn = async (_argv, { timeoutMs }) => { given.push(timeoutMs); await Bun.sleep(timeoutMs + 5); return { kind: 'timeout' }; };
+  const started = Date.now();
+  const panel = await readDemerzel(repos.map(r => `faelplg/${r}`), config, spawn);
+  // The first four get only what is left of the budget; the other five start nothing.
+  expect(given.length).toBe(4);
+  for (const timeoutMs of given) expect(timeoutMs).toBeLessThanOrEqual(200);
+  expect(Date.now() - started).toBeLessThan(800);
   expect(panel.kind === 'read' && panel.projects.map(p => p.outcome)).toEqual(Array(9).fill('timeout'));
 });
 
@@ -286,7 +308,7 @@ test('AC2: through the server, every Demerzel failure still serves the full over
     ['missing command', async () => read(toProjectStatus('faelplg/radiant', { kind: 'missing' }))],
   ];
   for (const [name, source] of sources) {
-    const handle = createHandler(async () => snapshot, () => now, { demerzel: source, demerzelDeadlineMs: 100 });
+    const handle = createHandler(async () => snapshot, () => now, { demerzel: source, demerzelDeadlineMs: 150, demerzelGraceMs: 50 });
     const started = Date.now();
     const response = await handle(new Request('http://127.0.0.1/'));
     expect(response.status, name).toBe(200);
@@ -352,7 +374,7 @@ test('AC2: past the server deadline the read is aborted and its commands are rea
     signal.addEventListener('abort', () => { aborted = true; }, { once: true });
     return readDemerzel(repositories, { ...config, bin: hung, timeoutMs: 30_000 }, spawnStatus, () => now, signal).finally(() => { settled = true; });
   };
-  const handle = createHandler(async () => board, () => now, { demerzel: source, demerzelDeadlineMs: 500 });
+  const handle = createHandler(async () => board, () => now, { demerzel: source, demerzelDeadlineMs: 1500, demerzelGraceMs: 500 });
   const started = Date.now();
   const response = await handle(new Request('http://127.0.0.1/'));
   expect(response.status).toBe(200);
@@ -364,10 +386,53 @@ test('AC2: past the server deadline the read is aborted and its commands are rea
   expect(await gone(pidsIn(pids))).toBe(true);
 });
 
+test('AC2: an abort during the spawn itself is not lost: the command is stopped and reaped at once', async () => {
+  const pids = join(root, 'race.pids');
+  const hung = script('race-demerzel', `sleep 30 &\necho "$$ $!" > '${pids}'\nwait`);
+  const controller = new AbortController();
+  const real = Bun.spawn;
+  // The abort lands while the child is being started, after the first aborted check.
+  const spy = spyOn(Bun, 'spawn').mockImplementation(((...args: Parameters<typeof Bun.spawn>) => {
+    const child = real(...args); controller.abort(); return child;
+  }) as typeof Bun.spawn);
+  try {
+    const started = Date.now();
+    expect(await spawnStatus([hung, ...STATUS_ARGS], { ...limits(10_000), signal: controller.signal })).toEqual({ kind: 'timeout' });
+    expect(Date.now() - started).toBeLessThan(2000);
+  } finally { spy.mockRestore(); }
+  // Killed before or after the script wrote its PIDs: either way nothing is left.
+  if (existsSync(pids)) expect(await gone(pidsIn(pids))).toBe(true);
+  // An abort while the listener is being registered is caught by the check after it.
+  const late = new AbortController();
+  const add = late.signal.addEventListener.bind(late.signal);
+  late.signal.addEventListener = ((...args: Parameters<AbortSignal['addEventListener']>) => { add(...args); late.abort(); }) as AbortSignal['addEventListener'];
+  const marker = join(root, 'late-marker');
+  expect(await spawnStatus([script('late-demerzel', `touch '${marker}'\nsleep 30`), ...STATUS_ARGS], { ...limits(10_000), signal: late.signal })).toEqual({ kind: 'timeout' });
+  await Bun.sleep(100);
+  expect(existsSync(marker)).toBe(false);
+});
+
+test('AC2: the documented 4 s bound holds with the grace inside it, even for a source that ignores its abort', async () => {
+  let abortedAfter = -1; const started = Date.now();
+  const deaf: DemerzelSource = (_repositories, signal) => {
+    signal.addEventListener('abort', () => { abortedAfter = Date.now() - started; }, { once: true });
+    return new Promise<DemerzelPanel>(() => {});
+  };
+  const handle = createHandler(async () => snapshot, () => now, { demerzel: deaf });
+  const response = await handle(new Request('http://127.0.0.1/'));
+  const elapsed = Date.now() - started;
+  expect(response.status).toBe(200);
+  // Aborted when only the grace is left, and the page returns by the deadline.
+  expect(abortedAfter).toBeGreaterThanOrEqual(DEMERZEL_DEADLINE_MS - DEMERZEL_GRACE_MS - 20);
+  expect(abortedAfter).toBeLessThan(DEMERZEL_DEADLINE_MS - DEMERZEL_GRACE_MS + 200);
+  expect(elapsed).toBeGreaterThanOrEqual(DEMERZEL_DEADLINE_MS - 20);
+  expect(elapsed).toBeLessThan(DEMERZEL_DEADLINE_MS + 200);
+}, 10_000);
+
 test('AC2: a read that ignores its abort blocks new reads until it ends, so reads never pile up', async () => {
   let calls = 0; let signal: AbortSignal | undefined; let finish: (panel: DemerzelPanel) => void = () => {};
   const stuck: DemerzelSource = (_repositories, s) => { calls++; signal = s; return new Promise(resolve => { finish = resolve; }); };
-  const handle = createHandler(async () => snapshot, () => now, { demerzel: stuck, demerzelDeadlineMs: 100, demerzelGraceMs: 100 });
+  const handle = createHandler(async () => snapshot, () => now, { demerzel: stuck, demerzelDeadlineMs: 200, demerzelGraceMs: 100 });
   const started = Date.now();
   expect((await handle(new Request('http://127.0.0.1/'))).status).toBe(200);
   expect(Date.now() - started).toBeLessThan(1000);

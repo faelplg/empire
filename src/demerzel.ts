@@ -10,9 +10,16 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 
 // The only arguments Empire ever passes to Demerzel.
 export const STATUS_ARGS = ['status', '--all', '--json'] as const;
-// Short on purpose: a hung Demerzel must not stall the overview. It bounds each
-// command and also the whole read across projects.
+// Short on purpose: a hung Demerzel must not stall the overview.
+// Each status command gets at most this long.
 export const DEMERZEL_TIMEOUT_MS = 3_000;
+// The longest the overview waits for the whole Demerzel read, cleanup included.
+export const DEMERZEL_DEADLINE_MS = 4_000;
+// Reserved at the end of the deadline to stop and reap commands after an abort.
+export const DEMERZEL_GRACE_MS = 500;
+// The whole read's own budget across projects: the deadline minus the grace, so
+// it ends on its own before the server has to abort it.
+export const DEMERZEL_BUDGET_MS = DEMERZEL_DEADLINE_MS - DEMERZEL_GRACE_MS;
 // The most stdout Empire reads from one command. A status envelope is a few
 // kilobytes per task; anything past this is not read, and the command is stopped.
 export const MAX_STATUS_BYTES = 1_000_000;
@@ -51,7 +58,10 @@ export interface DemerzelConfig {
   // Board repositories are looked up as <checkoutsRoot>/<owner>/<name>.
   checkoutsRoot: string;
   bin: string;
+  // Per command.
   timeoutMs: number;
+  // For the whole read across projects.
+  budgetMs: number;
   maxBytes: number;
 }
 
@@ -63,7 +73,7 @@ export function demerzelConfig(env: Record<string, string | undefined> = process
   const checkouts = absolute(env.EMPIRE_CHECKOUTS_ROOT) ?? (home ? join(home, 'workspaces/github') : null);
   if (!state || !checkouts) return null;
   return { stateRoot: join(state, 'demerzel'), checkoutsRoot: checkouts, bin: env.EMPIRE_DEMERZEL_BIN || 'demerzel',
-    timeoutMs: DEMERZEL_TIMEOUT_MS, maxBytes: MAX_STATUS_BYTES };
+    timeoutMs: DEMERZEL_TIMEOUT_MS, budgetMs: DEMERZEL_BUDGET_MS, maxBytes: MAX_STATUS_BYTES };
 }
 
 // The main checkout behind a checkout, as Demerzel resolves it (demerzel
@@ -163,10 +173,11 @@ export function toProjectStatus(repository: string, result: RunResult): ProjectS
 const REPOSITORY = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
 // Reads the status of every board repository that has a Demerzel registry, at
-// most MAX_CONCURRENT_READS at a time. The timeout bounds each command and the
-// whole read: a project whose turn comes after it is reported as a timeout
-// without starting anything. An aborted signal does the same at once: running
-// commands are stopped and reaped, and no new one starts. Never throws.
+// most MAX_CONCURRENT_READS at a time. Each command is bounded by timeoutMs and
+// by what is left of budgetMs, the budget for the whole read: a project whose
+// turn comes after the budget is reported as a timeout without starting
+// anything. An aborted signal does the same at once: running commands are
+// stopped and reaped, and no new one starts. Never throws.
 export async function readDemerzel(repositories: string[], config: DemerzelConfig | null, spawn: Spawn = spawnStatus,
   clock: () => Date = () => new Date(), signal?: AbortSignal): Promise<DemerzelPanel> {
   try {
@@ -177,7 +188,7 @@ export async function readDemerzel(repositories: string[], config: DemerzelConfi
       return hit ? [{ repository, checkout: hit.checkout }] : [];
     });
     if (!found.length) return { kind: 'no-registry' };
-    const deadline = Date.now() + config.timeoutMs;
+    const deadline = Date.now() + config.budgetMs;
     const projects: ProjectStatus[] = new Array(found.length);
     let next = 0;
     const worker = async () => {
@@ -221,20 +232,25 @@ async function readLimited(reader: ReadableStreamDefaultReader<Uint8Array>, maxB
 // cancelled and the child is reaped before this returns. An aborted signal ends it
 // the same way as the timeout. A missing binary is reported, not thrown.
 export const spawnStatus: Spawn = async (argv, { cwd, timeoutMs, maxBytes, signal }) => {
-  if (signal?.aborted) return { kind: 'timeout' };
+  // The abort listener is in place before the child exists, so an abort at any
+  // point from here on ends the run through the same cleanup as the timeout.
+  let endEarly: (result: RunResult) => void = () => {};
+  const early = new Promise<RunResult>(resolve => { endEarly = resolve; });
+  const onAbort = () => endEarly({ kind: 'timeout' });
+  signal?.addEventListener('abort', onAbort, { once: true });
+  if (signal?.aborted) { signal.removeEventListener('abort', onAbort); return { kind: 'timeout' }; }
   let child: ReturnType<typeof Bun.spawn<'ignore', 'pipe', 'ignore'>>;
   try {
     child = Bun.spawn(argv, { cwd, stdin: 'ignore', stdout: 'pipe', stderr: 'ignore', detached: true });
   } catch (error) {
+    signal?.removeEventListener('abort', onAbort);
     return (error as { code?: string }).code === 'ENOENT' ? { kind: 'missing' } : { kind: 'failed' };
   }
   const reader = child.stdout.getReader();
-  let timer: ReturnType<typeof setTimeout> | undefined; let onAbort: (() => void) | undefined;
-  const timeout = new Promise<RunResult>(resolve => {
-    timer = setTimeout(() => resolve({ kind: 'timeout' }), timeoutMs);
-    onAbort = () => resolve({ kind: 'timeout' });
-    signal?.addEventListener('abort', onAbort, { once: true });
-  });
+  // Checked again now that the child exists: an abort during the spawn is not lost.
+  if (signal?.aborted) onAbort();
+  const timer = setTimeout(() => endEarly({ kind: 'timeout' }), timeoutMs);
+  const timeout = early;
   const run = (async (): Promise<RunResult> => {
     const output = await readLimited(reader, maxBytes);
     if (typeof output === 'string') return { kind: output };
@@ -244,7 +260,7 @@ export const spawnStatus: Spawn = async (argv, { cwd, timeoutMs, maxBytes, signa
   try {
     result = await Promise.race([run, timeout]);
   } finally {
-    clearTimeout(timer); signal?.removeEventListener('abort', onAbort!);
+    clearTimeout(timer); signal?.removeEventListener('abort', onAbort);
     if (result.kind !== 'exited') await stop(child, reader);
   }
   return result;
