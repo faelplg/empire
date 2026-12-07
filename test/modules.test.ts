@@ -371,3 +371,32 @@ test('Demerzel status: a partial read with nothing needing attention -> No data,
   expect(buildAnswers(modules)[0]).toMatchObject({ sentence: 'Unknown, the Demerzel read partly failed', status: 'nodata' });
   expect(text(render({ ...snapshot, prs: [] }, panel))).not.toMatch(/All \d+ tasks? ok|Nothing needs you now/);
 });
+
+// Every CI row unreadable: the module says the read failed with no number, but still
+// lists the repositories (at most 3), each linking to its Actions page.
+test('CI health: every CI row unreadable -> "CI read failed", No data, repositories still link to /actions, no number', () => {
+  const ci = ['aikm', 'demerzel', 'empire', 'radiant'].map(name =>
+    ({ repository: `faelplg/${name}`, defaultBranch: null, conclusion: null, status: 'unavailable', url: null }));
+  // No stuck work or delivery risk, so CI is what the broken answer names.
+  const s = { ...snapshot, items: [], statusUpdates: [], ci } as Snapshot;
+  const modules = buildModules(buildOverview(s, now), now);
+  const module = modules.find(m => m.id === 'ci')!;
+  expect(module).toMatchObject({ status: 'nodata', headline: 'CI read failed', sub: 'Empire shows no number it could not read.', read: null });
+  const card = cards(render(s, null)).find(c => c.id === 'ci')!;
+  const items = [...card.html.matchAll(/<li class="module__item">([\s\S]*?)<\/li>/g)].map(m => m[1]!);
+  expect(items).toHaveLength(MODULE_CAP);
+  expect(items.map(i => links(i)[0])).toEqual(['aikm', 'demerzel', 'empire'].map(name =>
+    ({ href: `https://github.com/faelplg/${name}/actions`, text: name })));
+  for (const item of items) expect(chips(item).map(c => c.key)).toEqual(['nodata']);
+  // No number anywhere in the card, the open link included; still exactly one open link.
+  expect(text(card.html)).not.toMatch(/\d/);
+  expect(links(/<p class="module__open">[\s\S]*?<\/p>/.exec(card.html)![0])).toHaveLength(1);
+  contract(card, 'all CI unreadable');
+  // The broken answer names the failed read and shows no number.
+  const broken = buildAnswers(modules)[1];
+  expect(broken.sentence).toBe('CI read failed');
+  expect(broken.status).toBe('nodata');
+  const strip = render(s, null).match(/<section class="answer"[\s\S]*?<\/section>/g)![1]!;
+  expect(text(strip)).toContain('CI read failed');
+  expect(text(strip)).not.toMatch(/\d/);
+});

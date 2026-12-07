@@ -151,7 +151,8 @@ function ci(model: Overview): Module {
   const count = (s: StatusKey) => repos.filter(r => r.status === s).length;
   const running = repos.filter(r => r.running).length;
   const unread = count('nodata') - running;
-  if (unread === total) return failed('ci', 'CI health', 'CI read failed', open);
+  // Nothing readable: no number anywhere, but the repositories still link to their Actions pages.
+  if (unread === total) return { ...failed('ci', 'CI health', 'CI read failed', open), items: cap(repos.map(({ running: _, ...item }) => item)) };
   const problems = repos.filter(r => r.status !== 'ok').map(({ running: _, ...item }) => item);
   const headline = count('blocked') ? `${count('blocked')} of ${total} repos failing`
     : count('attention') ? `${count('attention')} of ${total} runs need approval`
