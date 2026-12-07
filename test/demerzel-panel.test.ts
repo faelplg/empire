@@ -6,7 +6,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathS
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  STATUS_ARGS, DEMERZEL_TIMEOUT_MS, MAX_STATUS_BYTES, MAX_CONCURRENT_READS, demerzelConfig, readDemerzel, registryFor, spawnStatus, toProjectStatus, parseEnvelope,
+  STATUS_ARGS, DEMERZEL_TIMEOUT_MS, MAX_STATUS_BYTES, MAX_CONCURRENT_READS, demerzelConfig, readDemerzel, registryFor, mainCheckout, spawnStatus, toProjectStatus, parseEnvelope,
   type DemerzelConfig, type DemerzelPanel, type Spawn, type RunResult,
 } from '../src/demerzel';
 import { buildOverview } from '../src/overview';
@@ -99,6 +99,42 @@ test('AC1: readDemerzel finds the registry the way Demerzel keys it and reads th
   expect(calls[0]!.timeoutMs).toBeLessThanOrEqual(DEMERZEL_TIMEOUT_MS);
   expect(calls[0]!.timeoutMs).toBeGreaterThan(DEMERZEL_TIMEOUT_MS - 1000);
   expect(panel).toMatchObject({ kind: 'read', readAt: now.toISOString(), projects: [{ repository: 'faelplg/radiant', outcome: 'read' }] });
+});
+
+// Test-only git, never in src: builds a real main checkout and linked worktree.
+function git(cwd: string, ...args: string[]): string {
+  const run = Bun.spawnSync(['git', ...args], { cwd, stdout: 'pipe', stderr: 'pipe', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' } });
+  if (run.exitCode !== 0) throw new Error(`git ${args.join(' ')}: ${run.stderr.toString()}`);
+  return run.stdout.toString().trim();
+}
+
+test('a linked worktree resolves to its main checkout exactly as git (and so Demerzel) does', async () => {
+  const base = join(root, 'worktrees'); const checkouts = join(base, 'checkouts'); const state = join(base, 'state', 'demerzel');
+  const main = join(base, 'main', 'radiant'); mkdirSync(main, { recursive: true });
+  git(main, 'init', '-q'); git(main, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', 'init');
+  // The board checkout at <root>/<owner>/<name> is a linked worktree of the main checkout.
+  const linked = join(checkouts, 'faelplg', 'radiant'); mkdirSync(join(checkouts, 'faelplg'), { recursive: true });
+  git(main, 'worktree', 'add', '-q', linked, '-b', 'side');
+  const common = git(linked, 'rev-parse', '--path-format=absolute', '--git-common-dir');
+  expect(mainCheckout(linked)).toBe(join(realpathSync(common), '..'));
+  expect(mainCheckout(linked)).toBe(realpathSync(main));
+  expect(mainCheckout(main)).toBe(realpathSync(main));
+  // A worktree written with a relative gitdir resolves the same way.
+  const relative = join(base, 'relative'); mkdirSync(relative);
+  writeFileSync(join(relative, '.git'), `gitdir: ../main/radiant/.git/worktrees/radiant\n`);
+  expect(mainCheckout(relative)).toBe(realpathSync(main));
+  // A submodule-style gitdir (no commondir, not named .git) is not a project, as for Demerzel.
+  const submodule = join(base, 'submodule'); mkdirSync(join(base, 'modules', 'x'), { recursive: true }); mkdirSync(submodule);
+  writeFileSync(join(submodule, '.git'), `gitdir: ${join(base, 'modules', 'x')}\n`);
+  expect(mainCheckout(submodule)).toBeNull();
+  // The registry is the main checkout's; the status read runs in the linked worktree.
+  const real = realpathSync(main);
+  mkdirSync(join(state, 'projects', `radiant-${createHash('sha256').update(real).digest('hex').slice(0, 12)}`), { recursive: true });
+  expect(registryFor(linked, state)?.checkout).toBe(realpathSync(linked));
+  const { calls, spawn } = recorder();
+  const panel = await readDemerzel(['faelplg/radiant'], { stateRoot: state, checkoutsRoot: checkouts, bin: 'demerzel', timeoutMs: DEMERZEL_TIMEOUT_MS, maxBytes: MAX_STATUS_BYTES }, spawn);
+  expect(panel.kind).toBe('read');
+  expect(calls.map(c => c.cwd)).toEqual([realpathSync(linked)]);
 });
 
 test('the configuration follows Demerzel: XDG_STATE_HOME when absolute, else ~/.local/state', () => {
@@ -291,7 +327,8 @@ test('AC3: every process a U7 helper starts is exactly `demerzel status --all --
 // else (Bun.write, Bun.file(...).writer(), a node:fs write, fetch, another spawn,
 // a dynamic import) is a violation, so a new side effect fails this test.
 const ALLOWED_IMPORTS: Record<string, string[]> = {
-  'node:crypto': ['createHash'], 'node:fs': ['existsSync', 'realpathSync', 'statSync'], 'node:path': ['basename', 'isAbsolute', 'join'],
+  'node:crypto': ['createHash'], 'node:fs': ['existsSync', 'readFileSync', 'realpathSync', 'statSync'],
+  'node:path': ['basename', 'dirname', 'isAbsolute', 'join', 'resolve'],
 };
 function sideEffectViolations(source: string): string[] {
   const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');

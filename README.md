@@ -36,8 +36,9 @@ read that failed, carries the text badge "source not confirmed".
 
 Demerzel tasks are read only. For each board repository whose checkout is at
 `~/workspaces/github/<owner>/<name>` (set `EMPIRE_CHECKOUTS_ROOT` to change the
-root) and has a Demerzel registry (`$XDG_STATE_HOME/demerzel`, else
-`~/.local/state/demerzel`, keyed the way Demerzel keys it), Empire runs
+root), main checkout or linked worktree, and has a Demerzel registry
+(`$XDG_STATE_HOME/demerzel`, else `~/.local/state/demerzel`, keyed by the main
+checkout the way Demerzel keys it), Empire runs
 `demerzel status --all --json` in that checkout (set `EMPIRE_DEMERZEL_BIN` to
 use another binary). At most four commands run at once, the whole read has a
 3 second budget, and Empire reads at most 1 MB of each command's output. A

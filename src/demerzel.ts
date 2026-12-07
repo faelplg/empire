@@ -5,8 +5,8 @@
 // Every failure (no registry, no binary, a refusal, a timeout, bad output)
 // becomes data for the panel, never an error for the rest of the overview.
 import { createHash } from 'node:crypto';
-import { existsSync, realpathSync, statSync } from 'node:fs';
-import { basename, isAbsolute, join } from 'node:path';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 
 // The only arguments Empire ever passes to Demerzel.
 export const STATUS_ARGS = ['status', '--all', '--json'] as const;
@@ -65,16 +65,43 @@ export function demerzelConfig(env: Record<string, string | undefined> = process
     timeoutMs: DEMERZEL_TIMEOUT_MS, maxBytes: MAX_STATUS_BYTES };
 }
 
+// The main checkout behind a checkout, as Demerzel resolves it (demerzel
+// src/core/project.ts): the parent of the real git common dir, which must be
+// named .git. A main checkout has a .git directory; a linked worktree has a .git
+// file naming its gitdir, whose commondir file leads to the main .git. Read from
+// those files, so no git command is run. Anything else (a submodule, no .git) is
+// not a project, as for Demerzel.
+export function mainCheckout(checkout: string): string | null {
+  try {
+    const top = realpathSync(checkout);
+    const dotGit = join(top, '.git');
+    const stat = statSync(dotGit);
+    let common: string;
+    if (stat.isDirectory()) common = dotGit;
+    else if (stat.isFile() && stat.size <= 4096) {
+      const gitdir = /^gitdir:[ \t]*(.+?)[ \t]*$/m.exec(readFileSync(dotGit, 'utf8'))?.[1];
+      if (!gitdir) return null;
+      const dir = resolve(top, gitdir);
+      const commondir = join(dir, 'commondir');
+      common = existsSync(commondir) ? resolve(dir, readFileSync(commondir, 'utf8').trim()) : dir;
+    } else return null;
+    const real = realpathSync(common);
+    return basename(real) === '.git' ? dirname(real) : null;
+  } catch {
+    return null;
+  }
+}
+
 // Demerzel keys a project by its main checkout: projects/<name>-<first 12 hex of
-// sha256 of the checkout's real path>. Only a main checkout (with a .git
-// directory) is looked up, so no git command is needed. Reads only.
+// sha256 of the main checkout's real path>. The status read runs in the given
+// checkout, main or linked worktree, which Demerzel maps to the same project.
 export function registryFor(checkout: string, stateRoot: string): { checkout: string; registry: string } | null {
   try {
-    const real = realpathSync(checkout);
-    if (!statSync(join(real, '.git')).isDirectory()) return null;
-    const key = `${basename(real)}-${createHash('sha256').update(real).digest('hex').slice(0, 12)}`;
+    const main = mainCheckout(checkout);
+    if (!main) return null;
+    const key = `${basename(main)}-${createHash('sha256').update(main).digest('hex').slice(0, 12)}`;
     const registry = join(stateRoot, 'projects', key);
-    return existsSync(registry) ? { checkout: real, registry } : null;
+    return existsSync(registry) ? { checkout: realpathSync(checkout), registry } : null;
   } catch {
     return null;
   }
