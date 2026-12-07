@@ -213,8 +213,26 @@ test('AC3: CI health lists problem repos first and collapses all green to "All N
   expect([...stress.html.matchAll(/<li class="module__item">[\s\S]*?status--(\w+)/g)].map(m => m[1])).toEqual(['blocked', 'blocked', 'nodata']);
   for (const c of ['failure', 'timed_out', 'cancelled', 'startup_failure']) expect(ciStatus({ status: 'completed', conclusion: c })).toBe('blocked');
   for (const c of ['success', 'skipped', 'stale', 'neutral']) expect(ciStatus({ status: 'completed', conclusion: c })).toBe('ok');
+  for (const status of ['queued', 'in_progress', 'waiting', 'completed']) expect(ciStatus({ status, conclusion: null }), status).toBe('nodata');
   expect(ciStatus({ status: 'completed', conclusion: 'action_required' })).toBe('attention');
   expect(ciStatus({ status: 'unavailable', conclusion: null })).toBe('nodata');
+});
+
+test('AC3: a running or unconcluded CI run is never counted as passing and is listed as such', () => {
+  const card = (ci: Snapshot['ci']) => cards(render({ ...snapshot, ci })).find(c => c.id === 'ci')!;
+  const green = snapshot.ci.find(c => c.status !== 'unavailable')!;
+  const running = { ...green, repository: 'faelplg/radiant', status: 'in_progress', conclusion: null, url: 'https://github.com/faelplg/radiant/actions/runs/9' };
+  const one = card([green, running]);
+  expect(one.status).toBe('nodata');
+  expect(text(one.html)).toContain('1 of 2 runs without a result');
+  expect(text(one.html)).not.toContain('passing');
+  expect(text(one.html)).toContain('radiant No data in progress, no result yet on master');
+  expect(card([running]).html).not.toMatch(/All 1 passing/);
+  // Completed without a conclusion is not passing either.
+  expect(text(card([green, { ...running, status: 'completed' }]).html)).toContain('no result on master');
+  // Running and unreadable together: say how many passed.
+  const unread = snapshot.ci.find(c => c.status === 'unavailable')!;
+  expect(text(card([green, running, unread]).html)).toContain('1 of 3 passing');
 });
 
 test('AC3: Demerzel status: "N of M tasks need attention", "All M tasks ok", "Status read failed"; omitted without a source', () => {

@@ -118,10 +118,13 @@ function delivery(model: Overview, now: Date): Module {
 }
 
 // CI health: problem repositories first; an all-green board collapses to "All N passing".
+// Only a completed run with a non-failing conclusion counts as passing.
 const CI_RED = new Set(['failure', 'timed_out', 'cancelled', 'startup_failure']);
 export function ciStatus(ci: { status: string; conclusion: string | null }): StatusKey {
   if (ci.status === 'unavailable') return 'nodata';
   if (ci.conclusion && CI_RED.has(ci.conclusion)) return 'blocked';
+  // Queued, in progress, or completed without a conclusion: no result yet, so not passing.
+  if (ci.status !== 'completed' || ci.conclusion === null) return 'nodata';
   // A run waiting on a manual approval needs a person, it has not failed.
   if (ci.conclusion === 'action_required') return 'attention';
   return 'ok';
@@ -132,21 +135,26 @@ function ci(model: Overview): Module {
   const repos = model.health.map(h => {
     const status = ciStatus(h);
     const branch = h.defaultBranch ?? 'default branch';
-    const what = status === 'nodata' ? 'not read' : status === 'blocked' ? 'CI red'
+    const running = h.status !== 'unavailable' && status === 'nodata';
+    const what = h.status === 'unavailable' ? 'not read' : running ? (h.status === 'completed' ? 'no result' : `${h.status.replaceAll('_', ' ')}, no result yet`)
+      : status === 'blocked' ? 'CI red'
       : (h.conclusion ?? h.status).replaceAll('_', ' ').replace(/^success$/, 'passing');
     // A repository whose run could not be read still links to its Actions page.
-    return { label: shortName(h.repository), url: h.source ?? `https://github.com/${h.repository}/actions`, status, meta: `${what} on ${branch}` };
+    return { label: shortName(h.repository), url: h.source ?? `https://github.com/${h.repository}/actions`, status, running, meta: `${what} on ${branch}` };
   });
   const total = repos.length;
   const open = openLink(url, 0, 0, '', 'Open repositories on GitHub');
   if (!total) return failed('ci', 'CI health', 'CI read failed', open);
   const count = (s: StatusKey) => repos.filter(r => r.status === s).length;
-  const unread = count('nodata');
+  const running = repos.filter(r => r.running).length;
+  const unread = count('nodata') - running;
   if (unread === total) return failed('ci', 'CI health', 'CI read failed', open);
-  const problems = repos.filter(r => r.status !== 'ok');
+  const problems = repos.filter(r => r.status !== 'ok').map(({ running: _, ...item }) => item);
   const headline = count('blocked') ? `${count('blocked')} of ${total} repos failing`
-    : unread ? `${total - unread} of ${total} repos readable`
     : count('attention') ? `${count('attention')} of ${total} runs need approval`
+    : running && unread ? `${count('ok')} of ${total} passing`
+    : running ? `${running} of ${total} runs without a result`
+    : unread ? `${total - unread} of ${total} repos readable`
     : `All ${total} passing`;
   return { id: 'ci', title: 'CI health', status: worst(problems.map(r => r.status)), headline, sub: 'Latest run on each default branch.',
     items: cap(problems), open: openLink(url, problems.length, MODULE_CAP, 'on GitHub', 'Open repositories on GitHub'), read: model.readAt };
