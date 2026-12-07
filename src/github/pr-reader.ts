@@ -90,7 +90,8 @@ export async function readPRsAndCI(repositories: string[], runner: Runner = ghRu
           checkState: pr.commits.nodes[0]?.commit.statusCheckRollup?.state ?? null };
       }));
     } catch {
-      return { prs: [], ci: [{ repository, defaultBranch: null, conclusion: null, status: 'unavailable', url: null }] };
+      // Said explicitly in prsUnread: an unavailable CI row alone does not mean the PRs were not read.
+      return { prs: [], prsUnread: true, ci: [{ repository, defaultBranch: null, conclusion: null, status: 'unavailable', url: null }] };
     }
     let defaultBranch: string | null = null;
     try {
@@ -106,7 +107,8 @@ export async function readPRsAndCI(repositories: string[], runner: Runner = ghRu
     } catch {
       ci.push({ repository, defaultBranch, conclusion: null, status: 'unavailable', url: null });
     }
-    return { prs, ci };
+    return { prs, prsUnread: false, ci };
   });
-  return { prs: results.flatMap(result => result.prs), ci: results.flatMap(result => result.ci) };
+  return { prs: results.flatMap(result => result.prs), ci: results.flatMap(result => result.ci),
+    prsUnread: sorted.filter((_, index) => results[index]!.prsUnread) };
 }

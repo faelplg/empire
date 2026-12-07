@@ -1,6 +1,8 @@
 /* Empire overview layout. Served after tokens.css as /assets/empire.css.
    Every color comes from a custom property in tokens.css; no literal colors here.
-   No animation or transition is declared anywhere (Cdo slice 1, criterion 6). */
+   No animation or transition is declared anywhere (Cdo slice 1, criterion 6).
+   The status chip, module card and answer strip are temporary in Empire
+   (docs/adr/0001-temporary-overview-components.md) and move to design-systems in v0.2. */
 
 *, *::before, *::after { box-sizing: border-box; }
 
@@ -15,12 +17,8 @@ body {
   overflow-wrap: anywhere;
 }
 
-h1, h2, h3, p, ul { margin: 0; }
-ul { padding: 0; list-style: none; }
-h1, h2 { font-family: var(--ft-font-display); color: var(--ft-fg); }
-h1 { font-size: 1.75rem; font-weight: var(--ft-weight-display); line-height: 1.2; }
-h2 { font-size: 1.25rem; font-weight: var(--ft-weight-display-sub); line-height: 1.3; }
-h3 { font-size: 1rem; font-weight: 600; line-height: 1.4; }
+h1, h2, p, ol, ul { margin: 0; }
+ol, ul { padding: 0; list-style: none; }
 
 /* Interactive targets: at least 24 by 24 CSS px (WCAG 2.5.8). */
 a, button, select, input, summary {
@@ -34,15 +32,6 @@ a {
   text-decoration: underline;
   text-underline-offset: 0.15em;
 }
-button, select, input {
-  font: inherit;
-  color: var(--ft-fg);
-  background: var(--ft-bg-raised);
-  border: 1px solid var(--ft-line-control);
-  border-radius: var(--ft-radius-sm);
-  padding: var(--ft-space-1) var(--ft-space-3);
-}
-button { cursor: pointer; font-weight: 600; }
 
 /* Visible focus on every control: a 3px ring at least 3:1 on every surface. */
 :focus-visible {
@@ -50,190 +39,157 @@ button { cursor: pointer; font-weight: 600; }
   outline-offset: 2px;
 }
 
-/* Waiting-on-Rafael band: first in the document and compact, so it is visible
-   without scrolling. It is not sticky, so it never covers a focused control. */
-.band {
-  background: var(--ft-bg-raised);
-  border-bottom: 1px solid var(--ft-line-control);
-}
-.band__inner, .page {
+/* One column of content, the same gutters for header, main and footer. */
+.top, main, .exit {
   max-width: 96rem;
   margin: 0 auto;
-  padding: var(--ft-space-3) var(--ft-space-6);
+  padding-left: var(--ft-space-4);
+  padding-right: var(--ft-space-4);
 }
-.band__count {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ft-space-2) var(--ft-space-3);
-  font-size: 1.25rem;
+@media (min-width: 40rem) {
+  .top, main, .exit { padding-left: var(--ft-space-6); padding-right: var(--ft-space-6); }
 }
-.band__oldest {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--ft-space-1) var(--ft-space-3);
-  margin-top: var(--ft-space-1);
-}
-.band__label, .band__facts { color: var(--ft-fg-muted); }
-.band__title { font-weight: 600; }
-.band__facts { display: flex; flex-wrap: wrap; gap: var(--ft-space-1) var(--ft-space-3); }
-.band__drafts, .band__over { font-size: 1rem; color: var(--ft-fg-muted); }
-.band__over { color: var(--ft-fg); font-weight: 600; }
-/* Project-level status, once, above the band. Only AT_RISK and OFF_TRACK render it. */
-.project-status { border-bottom: 1px solid var(--ft-line-control); }
-.project-status__inner {
-  max-width: 96rem;
-  margin: 0 auto;
-  padding: var(--ft-space-2) var(--ft-space-6);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ft-space-1) var(--ft-space-3);
-}
-.project-status__facts { color: var(--ft-fg-muted); }
-.meter { display: inline-flex; gap: 2px; }
-.meter__cell {
-  width: 12px;
-  height: 8px;
-  border: 1px solid var(--ft-line-control);
-}
-.meter__cell--on { background: var(--empire-state-waiting); border-color: var(--empire-state-waiting); }
 
-.page { padding-top: var(--ft-space-4); padding-bottom: var(--ft-space-8); }
-.intro {
+/* Skip link: first tab stop, shown on focus above the header. */
+.skip {
+  position: absolute;
+  top: var(--ft-space-2);
+  left: var(--ft-space-4);
+  z-index: 1;
+  transform: translateY(-200%);
+  background: var(--ft-bg-raised);
+  padding: var(--ft-space-1) var(--ft-space-3);
+}
+.skip:focus { transform: none; }
+
+/* Header: wordmark, last read, Refresh and Open board. */
+.top {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--ft-space-2) var(--ft-space-4);
-  margin-bottom: var(--ft-space-4);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ft-space-2) var(--ft-space-6);
+  padding-top: var(--ft-space-4);
+  padding-bottom: var(--ft-space-4);
 }
-.intro__meta { color: var(--ft-fg-muted); }
-.sample, .badge {
-  display: inline-block;
+.wordmark {
+  font-family: var(--ft-font-display);
+  font-size: 1.5rem;
+  font-weight: var(--ft-weight-display);
+  line-height: 1.2;
+  letter-spacing: var(--ft-tracking-wide);
+  text-transform: uppercase;
+}
+.top__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ft-space-2) var(--ft-space-4); }
+.top__read { color: var(--ft-fg-muted); font-family: var(--ft-font-mono); font-size: 0.8125rem; }
+.button {
+  color: var(--ft-fg);
+  font-weight: 600;
+  text-decoration: none;
+  border: 1px solid var(--ft-line-control);
+  border-radius: var(--ft-radius-sm);
+  padding: var(--ft-space-1) var(--ft-space-3);
+}
+.sample {
   border: 1px solid var(--ft-line-control);
   border-radius: var(--ft-radius-sm);
   background: var(--ft-bg-sunken);
   color: var(--ft-fg);
   padding: 0 var(--ft-space-2);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: var(--ft-tracking-wide);
+}
+
+/* Answer strip: on the current surface, set apart by layout and the line token. */
+.answers {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ft-space-6) var(--ft-space-8);
+  padding: var(--ft-space-6) 0;
+  border-top: 1px solid var(--ft-line);
+  border-bottom: 1px solid var(--ft-line);
+}
+@media (min-width: 40rem) {
+  .answers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.answer { display: flex; flex-direction: column; gap: var(--ft-space-2); min-width: 0; }
+.answer__question {
   font-family: var(--ft-font-mono);
   font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: var(--ft-tracking-wide);
+  text-transform: uppercase;
+  color: var(--ft-fg-muted);
 }
-.sample { font-weight: 700; text-transform: uppercase; letter-spacing: var(--ft-tracking-wide); }
+/* Larger and heavier than a module headline. */
+.answer__sentence {
+  font-family: var(--ft-font-display);
+  font-size: 2rem;
+  font-weight: var(--ft-weight-display);
+  line-height: 1.2;
+}
+.answer__sentence a { color: var(--ft-fg); }
+.answer__line { color: var(--ft-fg-muted); }
 
-.layout {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--ft-space-6);
-}
-/* Sidebar layout: the panel moves below main when main would get under 60% of the row. */
-.main { flex: 999 1 0; min-width: 60%; display: flex; flex-direction: column; gap: var(--ft-space-6); }
-.health {
-  flex: 1 1 18rem;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--ft-space-2);
-  background: var(--ft-bg-sunken);
-  border: 1px solid var(--ft-line);
-  border-radius: var(--ft-radius-md);
-  padding: var(--ft-space-4);
-}
-.health h3 { margin-top: var(--ft-space-2); }
-.health__read { color: var(--ft-fg-muted); }
-.health__list, .legend { display: flex; flex-direction: column; gap: var(--ft-space-2); }
-.health__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ft-space-1) var(--ft-space-3); }
-.health__repo { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--ft-space-2); font-weight: 600; }
-.health__branch { font-family: var(--ft-font-mono); font-size: 0.8125rem; font-weight: 400; color: var(--ft-fg-muted); }
-
-/* Delivery states: a word and a unique glyph; color only from tokens. */
-.state { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--ft-space-1); font-weight: 600; }
+/* Status chip: glyph plus word; only the glyph takes the state color. */
+.status { display: inline-flex; align-items: center; gap: var(--ft-space-1); font-family: var(--ft-font-mono); font-size: 0.8125rem; font-weight: 600; letter-spacing: var(--ft-tracking-wide); text-transform: uppercase; color: var(--ft-fg); }
 .glyph { width: 1em; height: 1em; flex: none; }
-.state__detail { font-weight: 400; }
-.state--progress { color: var(--empire-state-progress); }
-.state--review { color: var(--empire-state-review); }
-.state--waiting { color: var(--empire-state-waiting); }
-.state--stuck { color: var(--empire-state-stuck); }
-.state--risk { color: var(--empire-state-risk); }
-.state--ci-red { color: var(--empire-state-ci-red); }
-.state--done { color: var(--empire-state-done); }
-.state--none, .state--queue { color: var(--ft-fg-muted); font-weight: 400; }
-.legend__note { color: var(--ft-fg-muted); }
-/* Harness states from Demerzel: agent states, not delivery states, so body text color only. */
-.state--harness { color: var(--ft-fg); }
+.status--attention .glyph { color: var(--empire-state-waiting); }
+.status--blocked .glyph { color: var(--empire-state-stuck); }
+.status--risk .glyph { color: var(--empire-state-risk); }
+.status--nodata .glyph { color: var(--ft-fg-muted); }
+.status--ok .glyph { color: var(--empire-state-done); }
+/* Harness states of Demerzel tasks: agent states, body text color only. */
+.status--harness .glyph { color: var(--ft-fg); }
 
-/* Demerzel tasks (U7), read only. */
-.demerzel__project { display: flex; flex-direction: column; gap: var(--ft-space-1); }
-.demerzel__tasks {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ft-space-2);
-  padding-left: var(--ft-space-3);
-  border-left: 1px solid var(--ft-line);
+/* Module grid: 5 columns from 1240px, 3 from 640px, 1 below. */
+.modules {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ft-space-8) var(--ft-space-6);
+  padding: var(--ft-space-6) 0 var(--ft-space-8);
 }
-.demerzel__row { display: flex; flex-direction: column; }
-.demerzel__meta, .demerzel__state { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--ft-space-2); }
-.demerzel__task { font-family: var(--ft-font-mono); font-size: 0.8125rem; }
-.demerzel__harness { font-family: var(--ft-font-mono); font-size: 0.8125rem; color: var(--ft-fg-muted); }
-.demerzel__attention { font-weight: 600; }
-.demerzel__summary, .demerzel__note { color: var(--ft-fg-muted); }
-
-.risk, .wave { display: flex; flex-direction: column; gap: var(--ft-space-3); }
-.milestones { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--ft-space-3); }
-.milestone, .row {
-  background: var(--ft-bg-raised);
-  border: 1px solid var(--ft-line);
-  border-radius: var(--ft-radius-md);
-  padding: var(--ft-space-3);
-  display: flex;
-  flex-direction: column;
-  gap: var(--ft-space-1);
+@media (min-width: 40rem) {
+  .modules { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
-.milestone__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ft-space-2); }
-.milestone__facts { display: flex; flex-wrap: wrap; gap: var(--ft-space-1) var(--ft-space-3); color: var(--ft-fg-muted); }
-.milestone__reasons { list-style: disc; padding-left: var(--ft-space-6); }
-.milestone__items { display: flex; flex-wrap: wrap; gap: var(--ft-space-1) var(--ft-space-3); }
+@media (min-width: 77.5rem) {
+  .modules { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
 
-.filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--ft-space-3) var(--ft-space-4); }
-.field { display: flex; flex-direction: column; gap: var(--ft-space-1); min-width: 0; max-width: 100%; }
-.field label { font-weight: 600; }
-.field select { max-width: 100%; }
-.filters__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ft-space-3); }
-
-.columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: var(--ft-space-4); align-items: start; }
-.column { display: flex; flex-direction: column; gap: var(--ft-space-2); min-width: 0; }
-.column__hint { font-weight: 400; color: var(--ft-fg-muted); }
-.rows { display: flex; flex-direction: column; gap: var(--ft-space-2); }
-.row__meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--ft-space-2); font-size: 0.875rem; color: var(--ft-fg-muted); }
-.row__project { font-weight: 600; color: var(--ft-fg); }
-.row__number { color: var(--ft-fg-muted); }
-.empty { color: var(--ft-fg-muted); }
-
-.error { gap: var(--ft-space-3); }
-
-/* Stuck work module (issue #3): status, headline, at most 3 items, one source link. */
-.state--nodata { color: var(--ft-fg-muted); }
+/* Module card: a 3px rule, title and chip, headline, at most 3 items, one open link, the read time. */
 .module {
   display: flex;
   flex-direction: column;
   gap: var(--ft-space-2);
-  background: var(--ft-bg-raised);
-  border: 1px solid var(--ft-line);
-  border-radius: var(--ft-radius-md);
-  padding: var(--ft-space-4);
+  min-width: 0;
+  border-top: 3px solid var(--ft-fg);
+  padding-top: var(--ft-space-3);
 }
-.module__status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ft-space-1) var(--ft-space-3); }
-.module__headline { font-size: 1.125rem; }
-.module__read { color: var(--ft-fg-muted); font-size: 0.875rem; }
-/* Ordered list: the fixed order (oldest first) is the sort, so no sort control is needed. */
-.stuck__items { margin: 0; padding-left: var(--ft-space-6); display: flex; flex-direction: column; gap: var(--ft-space-2); }
-.stuck__item { padding-left: var(--ft-space-1); }
-.stuck__number { color: var(--ft-fg-muted); }
-.stuck__meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ft-space-1) var(--ft-space-3); color: var(--ft-fg-muted); }
-.stuck__repo { font-weight: 600; color: var(--ft-fg); }
-.stuck__days { color: var(--ft-fg); }
+.module__top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ft-space-1) var(--ft-space-3); }
+/* With more than one column, the status badge always sits on its own line under the title. */
+@media (min-width: 40rem) {
+  .module__top { flex-direction: column; align-items: flex-start; }
+}
+.module__title { font-size: 1rem; font-weight: 600; line-height: 1.4; }
+.module__headline { font-family: var(--ft-font-display); font-size: 1.375rem; font-weight: var(--ft-weight-display-sub); line-height: 1.25; }
+.module__sub { color: var(--ft-fg-muted); font-size: 0.875rem; }
+.module__items { display: flex; flex-direction: column; }
+.module__item { border-top: 1px solid var(--ft-line); padding: var(--ft-space-2) 0; }
+.module__item:last-child { border-bottom: 1px solid var(--ft-line); }
+.module__label { font-weight: 600; }
+.module__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--ft-space-2); color: var(--ft-fg-muted); font-size: 0.875rem; }
+.module__open { margin-top: auto; padding-top: var(--ft-space-2); }
+.module__read { color: var(--ft-fg-muted); font-family: var(--ft-font-mono); font-size: 0.8125rem; }
 
-/* Exit links to other lab products: plain links only. */
-.exits { margin-top: var(--ft-space-6); }
-.exits__list { display: flex; flex-wrap: wrap; gap: var(--ft-space-2) var(--ft-space-4); }
+/* Exit row: everything else lives on the board. */
+.exit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ft-space-2) var(--ft-space-4);
+  padding-top: var(--ft-space-4);
+  padding-bottom: var(--ft-space-8);
+}
+.exit__lead { color: var(--ft-fg-muted); }
+.exit__links { display: flex; flex-wrap: wrap; gap: var(--ft-space-2) var(--ft-space-4); }

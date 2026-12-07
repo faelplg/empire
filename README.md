@@ -20,31 +20,41 @@ methods return 405. `/` shares the snapshot cache with the API. When a read
 fails it shows an error page with status 502 and a Retry link, never partial data,
 and drops the cached snapshot, so the next request reads GitHub again.
 
-The page shows, in order: the Waiting-on-Rafael band ("Waiting on Rafael: N of 3
-PRs" with the oldest waiting PR), milestones at risk, Stuck work, the Now / Next /
-Later columns and the Health panel. Times are Brasilia time.
+The page answers two questions, "What needs you now?" and "Is anything broken?",
+and links everything else to the board (issue #10 "Scope v0.1"; `docs/redesign/proposal.md`
+is the original proposal, kept for history: v0.1 ships on the current surface with a
+5/3/1-column grid and no example modules, and the identity work is issue #12).
+Times are Brasilia time and dates are human dates ("due Dec 11").
 
-- Stuck work: open items in the current wave (Próximo, Em andamento, Em review)
-  whose Status has not changed for 7 days or more, by the Status field's own
-  `updatedAt`. Items with no Status change time, Backlog, empty Status and
-  closed items never count. The module shows a status (glyph and word), a
-  headline ("N items stuck" or "Nothing stuck"), at most 3 items oldest first
-  with days waiting in text, one link to the board (with the full count when
-  items were cut) and the read time. It shows no holder: the board has no
-  confirmed field for one. When the read fails, the error page shows the module
-  as No data, with no number. The same 7-day rule marks rows Stuck in the Now /
-  Next / Later columns.
-
-- Filters: the Repository and Frente selects submit a GET form, so the filter
-  lives in the query string, for example `/?repository=faelplg/radiant&frente=fael.tech`.
-  Filters apply to the Now / Next / Later rows only, never to the band.
+- Header: the Empire wordmark, the last successful read, Refresh and Open board,
+  after a skip link.
+- Answer strip: each question answered by a sentence, a status and one supporting
+  line, linking to the module that answers it.
+- Module grid: five columns from 1240 px, three from 640 px, one below. Modules
+  are ordered by status (Needs you, Blocked, At risk, No data, Ok), ties in the
+  order below. Every module follows the contract in `src/modules.ts`: a title,
+  exactly one status (glyph and word), a headline, at most 3 items worst first
+  (each a link and one meta line), exactly one open-in-source link with the full
+  count when items were cut, and the read time. A failed read is No data and the
+  headline says so, never a stale number.
+  - Waiting on Rafael: "N of 3 PRs", drafts included, oldest first. When any
+    repository's PRs could not be read it shows "PR read failed" and no count.
+  - Demerzel status: tasks that need attention (see below).
+  - Delivery risk: milestones due within 7 days or overdue, and the project's
+    AT_RISK or OFF_TRACK update as one line.
+  - Stuck work: open items in the current wave (Próximo, Em andamento, Em review)
+    whose Status has not changed for 7 days or more, by the Status field's own
+    `updatedAt`. Items with no Status change time, Backlog, empty Status and
+    closed items never count. Days waiting are in text. No holder is shown: the
+    board has no confirmed field for one.
+  - CI health: problem repositories first; all green collapses to "All N passing".
+- Footer: everything else lives on the board, with a link to it.
 - Refresh: the Refresh link opens `/?refresh=1`, which rereads GitHub.
 
-## Health panel and Demerzel
+The status chip, module card and answer strip are temporary in Empire and move to
+the design system in v0.2 (`docs/adr/0001-temporary-overview-components.md`).
 
-The Health panel shows CI on each default branch, the Demerzel tasks, and the
-bot routines. Data without a verified source, such as the bot routines or a CI
-read that failed, carries the text badge "source not confirmed".
+## Demerzel status
 
 Demerzel tasks are read only. For each board repository whose checkout is at
 `~/workspaces/github/<owner>/<name>` (set `EMPIRE_CHECKOUTS_ROOT` to change the
@@ -59,19 +69,22 @@ for the whole Demerzel read: the read has a 3.5 second budget of its own, and
 if it is still running then, Empire aborts it, which stops its commands, and
 waits the last 0.5 seconds for that cleanup. No new Demerzel read starts while
 an earlier one is still running. This runs with each snapshot
-read, so Refresh rereads it too. The panel lists the open tasks, those needing
-attention first, each with its harness state as a word and a glyph (Working,
-Blocked, Idle, Unknown, Lost, Launching, Interrupted, Launch failed) and
-"needs attention" in text when Demerzel's attention rule applies. Closed tasks
-are only counted.
+read, so Refresh rereads it too. The module's headline is "N of M tasks need
+attention" or "All M tasks ok" when every project was read, "Status read partly
+failed" when some were not (still Needs you if a task that was read needs
+attention), and "Status read failed" when none were. Its items are the tasks
+that need attention by Demerzel's attention rule, each with its harness state in
+Demerzel's words, then the projects that could not be read and why. Closed tasks
+are only counted. The card is omitted when there is no Demerzel registry.
 
 Empire never runs any other Demerzel command, never dispatches, opens a pane or
-talks to herdr, and the block has no controls. When there is no registry, the
-command is missing or refused, it times out, its output is too large or cannot be read, the
-block says so in text and the rest of the overview loads as usual.
+talks to herdr, and the module has no controls; its only link opens the Demerzel
+repository on GitHub until the Demerzel cockpit exists. When the command is
+missing or refused, it times out, or its output is too large or cannot be read,
+the module says so in text and the rest of the overview loads as usual.
 
-Delivery-state colors are temporary values in `src/ui/tokens.css` until the
-fael.tech delivery-state tokens land on design-systems main (AC10, faelplg/design-systems#103).
+Status colors reuse the temporary delivery-state values in `src/ui/tokens.css`
+until the Longward tool-variant tokens land (issue #12).
 
 ## Freshness
 
@@ -84,12 +97,14 @@ client polling or background refresh timer.
 Run `bun run check` for offline fixture tests and TypeScript checking.
 The tests include a local loopback HTTP listener and do not contact GitHub.
 
-The tests also hold the UI contracts: WCAG contrast of every state color
-computed from `src/ui/tokens.css` (`test/contrast.test.ts`), unique state words
+The tests also hold the UI contracts: WCAG contrast of every status color
+computed from `src/ui/tokens.css` (`test/contrast.test.ts`), unique status words
 and glyphs under grey, protanopia and deuteranopia simulation
-(`test/glyphs.test.ts`), and the static CSS rules for targets, focus, motion
-and fluid layout (`test/css.test.ts`).
-`test/demerzel-panel.test.ts` covers the Demerzel panel with fixtures in
+(`test/glyphs.test.ts`), the static CSS rules for targets, focus, motion,
+the module grid and fluid layout (`test/css.test.ts`), and the module contract,
+answer strip, priority order and cuts on fixtures, a stress case and failed reads
+(`test/modules.test.ts`).
+`test/demerzel-panel.test.ts` covers the Demerzel module with fixtures in
 `fixtures/demerzel-*.json` and throwaway scripts, never a live Demerzel or herdr:
 the fixture read, every absence path, and that Empire only ever runs the status read.
 
@@ -98,10 +113,13 @@ the fixture read, every absence path, and that Empire only ever runs the status 
 These need Google Chrome (set `CHROME_BIN` to use another binary) and are not
 part of `bun run check`.
 
-- `bun run audit:dom` starts the server with fixture data and audits a real
-  headless browser: the band at 1440 by 900, no horizontal scroll or overlap at
-  1440, 1280, 640 (1280 at 200% zoom) and 375 px, 24 by 24 px targets, keyboard
-  order and focus rings, no animation, and the time until the band is visible.
+- `bun run audit:dom` starts the server with the recorded snapshot, sample data
+  and a stress case (6 milestones, 10 repos, 9 stuck items, 3 PRs) and audits a
+  real headless browser: at 1280 by 800 both answers and every module status and
+  headline in the first viewport, `scrollHeight` at most 1600 px, DOM order =
+  visual order = priority, both answers above the grid at 375 px, the grid's
+  column count, no horizontal scroll or overlap from 1440 down to 320 px, 24 by
+  24 px targets, keyboard order, the skip link and focus rings, and no animation.
 - `bun run scripts/screenshots.ts <outDir>` writes live prints (reads GitHub
   through gh) and sample-data prints, including grayscale, protanopia and
   deuteranopia versions.

@@ -12,6 +12,7 @@ export function buildOverview(snapshot: Snapshot, now: Date, demerzel: DemerzelP
   const readAt = formatReadAt(new Date(snapshot.readAt));
   return {
     waitingOnRafael: waitingOnRafael(snapshot.prs),
+    prsUnread: snapshot.prsUnread ?? [],
     ...projectSnapshot(snapshot, now),
     stuckWork: stuckWork(snapshot, now),
     readAt,

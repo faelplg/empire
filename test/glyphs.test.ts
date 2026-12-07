@@ -1,51 +1,47 @@
-// Meaning is never color alone (WCAG 1.4.1, Cdo slice 1 criterion 3).
+// Meaning is never color alone (WCAG 1.4.1; issue #10 AC8): five module statuses,
+// each a unique glyph plus a fixed word from the section 3 table.
 import { test, expect } from 'bun:test';
-import { STATES, STATE_ORDER, HARNESS_STATES, HARNESS_ORDER, NODATA, NODATA_SHAPE, glyph, harnessGlyph, queueMarker, nodataGlyph } from '../src/ui/states';
+import { STATUSES, STATUS_ORDER, HARNESS_ORDER, HARNESS_SHAPES, HARNESS_WORDS, HARNESS_TOKEN, statusGlyph, worst } from '../src/ui/states';
 import { canonicalGeometry } from './support/geometry';
-import { renderOverviewPage, stateBadge, harnessBadge } from '../src/ui/render';
-import { buildOverview } from '../src/overview';
-import { parseSnapshot } from '../src/snapshot';
+import { statusChip } from '../src/ui/render';
 import { readTokens, token, rgb, toLinear, fromLinear, contrast, type RGB, type Theme } from './support/color';
-import raw from '../fixtures/snapshot.json';
 
 const tokens = readTokens();
-const html = renderOverviewPage(buildOverview(parseSnapshot(raw), new Date('2026-12-05T18:00:00Z')));
-const legend = html.slice(html.indexOf('<ul class="legend">'), html.indexOf('</ul>', html.indexOf('<ul class="legend">')));
-const rendered = [...legend.matchAll(/<span class="state state--([\w-]+)"><svg[^>]*>([\s\S]*?)<\/svg><span class="state__word">([^<]+)<\/span>/g)]
-  .map(m => ({ key: m[1]!, shape: m[2]!, word: m[3]! }));
+const SURFACES = ['--ft-bg', '--ft-bg-raised', '--ft-bg-sunken'];
 
-test('seven states, each with a unique word and a unique glyph geometry', () => {
-  expect(rendered.map(r => r.key)).toEqual(STATE_ORDER);
-  expect(new Set(rendered.map(r => r.word)).size).toBe(7);
-  expect(new Set(rendered.map(r => canonicalGeometry(r.shape))).size).toBe(7);
-  expect(rendered.map(r => r.word)).toEqual(['In progress', 'In review', 'Waiting on Rafael', 'Stuck', 'At risk', 'CI red', 'Done']);
+test('five statuses with the fixed words, glyphs and priority order of section 3', () => {
+  expect(STATUS_ORDER).toEqual(['attention', 'blocked', 'risk', 'nodata', 'ok']);
+  expect(STATUS_ORDER.map(k => STATUSES[k].word)).toEqual(['Needs you', 'Blocked', 'At risk', 'No data', 'Ok']);
+  expect(new Set(STATUS_ORDER.map(k => canonicalGeometry(STATUSES[k].shape))).size).toBe(5);
+  // Diamond, square, triangle, dashed circle, check.
+  expect(STATUSES.attention.shape).toContain('M8 1 15 8 8 15 1 8z');
+  expect(STATUSES.blocked.shape).toContain('<rect');
+  expect(STATUSES.risk.shape).toContain('M8 1.5 15 14.5H1z');
+  expect(STATUSES.nodata.shape).toMatch(/<circle[^>]*stroke-dasharray/);
+  expect(STATUSES.ok.shape).toContain('M2 8.5 6 12.5 14 3.5');
 });
 
-test('the neutral queue marker differs in geometry from all 7 state glyphs', () => {
-  const marker = canonicalGeometry(queueMarker());
-  for (const r of rendered) expect(canonicalGeometry(r.shape)).not.toBe(marker);
+test('the worst status follows the priority order; an empty list is ok', () => {
+  expect(worst([])).toBe('ok');
+  expect(worst(['ok', 'nodata', 'risk'])).toBe('risk');
+  expect(worst(['blocked', 'attention'])).toBe('attention');
 });
 
 test('geometry comparison ignores whitespace, attribute order, number format and color', () => {
-  const risk = rendered.find(r => r.key === 'risk')!.shape;
-  const copy = `<path  fill="#FFD166"
-    d="M 8,1.50 15,14.5 H 1 Z" />`;
-  expect(canonicalGeometry(copy)).toBe(canonicalGeometry(risk));
-  const review = rendered.find(r => r.key === 'review')!.shape;
-  const reordered = `<path fill="red" d="M8 1.5a6.5 6.5 0 0 0 0 13z"/>
-    <circle stroke-width="1.5" r="5.75" stroke="#8AB4FF" cy="8" fill="none" cx="8.000"/>`;
-  expect(canonicalGeometry(reordered)).toBe(canonicalGeometry(review));
-  // A real change in geometry or in fill versus outline is still different.
+  const risk = STATUSES.risk.shape;
+  expect(canonicalGeometry(`<path  fill="#FFD166"
+    d="M 8,1.50 15,14.5 H 1 Z" />`)).toBe(canonicalGeometry(risk));
   expect(canonicalGeometry('<path d="M8 1.5 15 14H1z" fill="currentColor"/>')).not.toBe(canonicalGeometry(risk));
   expect(canonicalGeometry('<path d="M8 1.5 15 14.5H1z" fill="none" stroke="currentColor"/>')).not.toBe(canonicalGeometry(risk));
 });
 
-test('color is never the only signal: every badge shows a visible word next to a hidden glyph', () => {
-  for (const key of STATE_ORDER) {
-    const badge = stateBadge(key);
-    expect(glyph(key)).toContain('aria-hidden="true"');
-    expect(badge).toContain(`<span class="state__word">${STATES[key].word}</span>`);
-    expect(badge).not.toMatch(/visually-hidden|sr-only/);
+test('color is never the only signal: every chip shows a visible word next to a hidden glyph', () => {
+  for (const key of STATUS_ORDER) {
+    expect(statusGlyph(key)).toContain('aria-hidden="true"');
+    expect(statusGlyph(key)).toContain(`data-shape="${key}"`);
+    const chip = statusChip(key);
+    expect(chip).toContain(`<span class="status__word">${STATUSES[key].word}</span>`);
+    expect(chip).not.toMatch(/visually-hidden|sr-only/);
   }
 });
 
@@ -68,14 +64,15 @@ function lab([r, g, b]: RGB): RGB {
 }
 const deltaE = (a: RGB, b: RGB) => Math.hypot(...lab(a).map((v, i) => v - lab(b)[i]!));
 
-test('under grey, protanopia and deuteranopia the 7 states stay distinct by glyph and word, and glyphs stay visible', () => {
+test('under grey, protanopia and deuteranopia the 5 statuses stay distinct by glyph and word, and glyphs stay visible', () => {
   const report: string[] = [];
   for (const theme of ['light', 'dark'] as Theme[]) for (const [name, matrix] of Object.entries(MATRICES)) {
-    const simulated = rendered.map(r => ({ ...r, color: simulate(rgb(token(tokens, STATES[r.key as keyof typeof STATES].token, theme)), matrix) }));
+    const simulated = STATUS_ORDER.map(key => ({ key, shape: STATUSES[key].shape, word: STATUSES[key].word,
+      color: simulate(rgb(token(tokens, STATUSES[key].token, theme)), matrix) }));
     // Identity comes from geometry plus word, which no color simulation changes.
-    expect(new Set(simulated.map(s => `${canonicalGeometry(s.shape)}|${s.word}`)).size).toBe(7);
+    expect(new Set(simulated.map(s => `${canonicalGeometry(s.shape)}|${s.word}`)).size).toBe(5);
     // Each simulated glyph still reaches 3:1 on every surface, so the shape can be seen.
-    for (const s of simulated) for (const surface of ['--ft-bg', '--ft-bg-raised', '--ft-bg-sunken']) {
+    for (const s of simulated) for (const surface of SURFACES) {
       expect(contrast(s.color, simulate(rgb(token(tokens, surface, theme)), matrix))).toBeGreaterThanOrEqual(3);
     }
     let min = Infinity; let pair = '';
@@ -86,53 +83,23 @@ test('under grey, protanopia and deuteranopia the 7 states stay distinct by glyp
     report.push(`${theme} ${name}: min deltaE ${min.toFixed(1)} (${pair})`);
   }
   // Informational: color alone may collapse under simulation; glyph and word do not.
-  console.log(`State colors under simulation, minimum pairwise CIE76 distance: ${report.join('; ')}`);
+  console.log(`Status colors under simulation, minimum pairwise CIE76 distance: ${report.join('; ')}`);
 });
 
-// Harness states from Demerzel (U7, Cdo slice 4): word plus glyph, and never a
-// delivery glyph or the queue marker reused with another meaning.
-test('eight harness states, each with a unique word and a glyph unlike every delivery glyph and the queue marker', () => {
-  const harness = HARNESS_ORDER.map(k => ({ key: k, word: HARNESS_STATES[k].word, shape: canonicalGeometry(HARNESS_STATES[k].shape) }));
-  expect(harness.map(h => h.word)).toEqual(['Working', 'Blocked', 'Idle', 'Unknown', 'Lost', 'Launching', 'Interrupted', 'Launch failed']);
-  expect(new Set(harness.map(h => h.word)).size).toBe(8);
-  expect(new Set(harness.map(h => h.shape)).size).toBe(8);
-  const taken = new Set([...rendered.map(r => canonicalGeometry(r.shape)), canonicalGeometry(queueMarker())]);
-  for (const h of harness) expect(taken.has(h.shape), h.key).toBe(false);
-  const deliveryWords = new Set(STATE_ORDER.map(k => STATES[k].word));
-  for (const h of harness) expect(deliveryWords.has(h.word), h.key).toBe(false);
-  for (const key of HARNESS_ORDER) {
-    expect(harnessGlyph(key)).toContain('aria-hidden="true"');
-    expect(harnessBadge(key)).toContain(`<span class="state__word">${HARNESS_STATES[key].word}</span>`);
-  }
+// Harness states of Demerzel tasks (issue #10 section 3): word plus glyph, and never
+// a status glyph reused with another meaning.
+test('eight harness states, each with a unique word and glyph; Blocked shares the Blocked status square, the rest are unlike every status glyph', () => {
+  expect(HARNESS_ORDER.map(k => HARNESS_WORDS[k])).toEqual(['Working', 'Blocked', 'Idle', 'Unknown', 'Lost', 'Launching', 'Interrupted', 'Launch failed']);
+  const shapes = HARNESS_ORDER.map(k => canonicalGeometry(HARNESS_SHAPES[k]));
+  expect(new Set(shapes).size).toBe(8);
+  expect(canonicalGeometry(HARNESS_SHAPES.blocked)).toBe(canonicalGeometry(STATUSES.blocked.shape));
+  const taken = new Set(STATUS_ORDER.map(k => canonicalGeometry(STATUSES[k].shape)));
+  for (const [i, shape] of shapes.entries()) if (HARNESS_ORDER[i] !== 'blocked') expect(taken.has(shape), HARNESS_ORDER[i]).toBe(false);
 });
 
 test('under grey, protanopia and deuteranopia harness glyphs stay visible at 3:1 on every surface', () => {
-  for (const theme of ['light', 'dark'] as Theme[]) for (const matrix of Object.values(MATRICES)) for (const key of HARNESS_ORDER) {
-    const color = simulate(rgb(token(tokens, HARNESS_STATES[key].token, theme)), matrix);
-    for (const surface of ['--ft-bg', '--ft-bg-raised', '--ft-bg-sunken']) {
-      expect(contrast(color, simulate(rgb(token(tokens, surface, theme)), matrix))).toBeGreaterThanOrEqual(3);
-    }
-  }
-});
-
-// Module nodata (issue #3): a dashed ring, but its own shape and word, never a
-// delivery or harness glyph or the queue marker with another meaning.
-test('the nodata glyph and word are unique among delivery, harness and queue glyphs', () => {
-  const shape = canonicalGeometry(nodataGlyph());
-  expect(canonicalGeometry(NODATA_SHAPE)).toBe(shape);
-  const taken = [...STATE_ORDER.map(k => STATES[k].shape), ...HARNESS_ORDER.map(k => HARNESS_STATES[k].shape), queueMarker()].map(canonicalGeometry);
-  expect(taken).not.toContain(shape);
-  expect(NODATA_SHAPE).toContain('stroke-dasharray');
-  const words = [...STATE_ORDER.map(k => STATES[k].word), ...HARNESS_ORDER.map(k => HARNESS_STATES[k].word), 'Next', 'Backlog', 'No status', 'OK'];
-  expect(words).not.toContain(NODATA.word);
-  expect(nodataGlyph()).toContain('aria-hidden="true"');
-});
-
-test('under grey, protanopia and deuteranopia the nodata glyph stays visible at 3:1 on every surface', () => {
   for (const theme of ['light', 'dark'] as Theme[]) for (const matrix of Object.values(MATRICES)) {
-    const color = simulate(rgb(token(tokens, NODATA.token, theme)), matrix);
-    for (const surface of ['--ft-bg', '--ft-bg-raised', '--ft-bg-sunken']) {
-      expect(contrast(color, simulate(rgb(token(tokens, surface, theme)), matrix))).toBeGreaterThanOrEqual(3);
-    }
+    const color = simulate(rgb(token(tokens, HARNESS_TOKEN, theme)), matrix);
+    for (const surface of SURFACES) expect(contrast(color, simulate(rgb(token(tokens, surface, theme)), matrix))).toBeGreaterThanOrEqual(3);
   }
 });

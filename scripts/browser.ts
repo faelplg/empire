@@ -106,6 +106,8 @@ export async function launch(): Promise<Browser> {
 }
 
 export const recordedSnapshot = (): Snapshot => parseSnapshot(structuredClone(recorded));
+// The issue #10 stress case: 6 milestones, 10 repositories, 9 stuck items, 3 PRs.
+export { stressSnapshot } from '../test/support/stress';
 
 // Sample data: the recorded board with the two open PRs of fixtures/pr-reader.json
 // (one of them a draft) and the one open review thread recorded there.

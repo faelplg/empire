@@ -19,6 +19,9 @@ export interface RepositoryCI {
 export interface Snapshot {
   readAt: string; items: BoardItem[]; statusUpdates: ProjectStatusUpdate[];
   prs: PullRequest[]; ci: RepositoryCI[];
+  // Repositories whose PR list or review threads could not be read, set by the live
+  // reader. Optional, so older snapshots and recorded fixtures still parse.
+  prsUnread?: string[];
 }
 type Obj = Record<string, unknown>;
 function object(value: unknown): Obj {
@@ -60,6 +63,7 @@ export function parseSnapshot(value: unknown): Snapshot {
     date(p.createdAt); integer(p.number); integer(p.openThreads); integer(p.resolvedThreads);
     if (typeof p.isDraft !== 'boolean') throw new Error('Expected draft flag'); nullable(p.checkState);
   }
+  if ('prsUnread' in s) list(s.prsUnread).forEach(string);
   for (const raw of list(s.ci)) {
     const c = object(raw); string(c.repository); string(c.status);
     nullable(c.defaultBranch); nullable(c.conclusion); nullable(c.url);
