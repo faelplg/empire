@@ -20,8 +20,8 @@ test('risk groups milestone with dates and latest project-level status', () => {
 });
 test('risk never invents unread status; latest OFF_TRACK and ON_TRACK respected', () => {
   const s = structuredClone(snapshot); s.statusUpdates = [];
-  expect(milestonesAtRisk(s,now)[0]?.reasons).toContain('no status update read');
-  expect(milestonesAtRisk(s,now)[0]?.projectStatus).toBeNull();
+  expect(milestonesAtRisk(s,now)[0]?.reasons).toContain('no project status update read');
+  expect(milestonesAtRisk(s,now)[0]).not.toHaveProperty('projectStatus');
   expect(projectSnapshot(s,now).latestProjectStatus).toBeNull();
   for (const item of s.items) { item.target = null; item.milestone!.dueOn = '2027-06-01'; }
   expect(milestonesAtRisk(s,now)).toEqual([]);
@@ -30,7 +30,7 @@ test('risk never invents unread status; latest OFF_TRACK and ON_TRACK respected'
     expect(milestonesAtRisk(s,now)).toEqual([]);
     s.items[0]!.target = '2026-12-06';
     expect(milestonesAtRisk(s,now)).toHaveLength(1);
-    expect(milestonesAtRisk(s,now)[0]).toMatchObject({projectStatus:status,deadlineKind:'target',
+    expect(milestonesAtRisk(s,now)[0]).toMatchObject({deadlineKind:'target',
       reasons:['Target 2026-12-06: due within 7 days']});
     s.items[0]!.target = null;
   }
@@ -113,7 +113,7 @@ test('at-risk milestones keep the kind of their earliest date without changing w
   ];
   expect(describe(s)).toEqual([{
     title:'Due only',targetDate:'2026-12-06',deadlineKind:'dueOn',
-    reasons:['milestone dueOn 2026-12-06: due within 7 days','no status update read'],
+    reasons:['milestone dueOn 2026-12-06: due within 7 days','no project status update read'],
   }]);
   s.statusUpdates = [snapshot.statusUpdates[0]!];
   expect(describe(s)).toEqual([

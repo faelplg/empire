@@ -44,9 +44,9 @@ export function milestonesAtRisk(snapshot: Snapshot, now: Date) {
       }
     }
     if (!reasons.length) return [];
-    if (!latest) reasons.push('no status update read');
+    if (!latest) reasons.push('no project status update read');
     return [{ repository: group.repository, title: group.title, targetDate, deadlineKind, reasons: [...new Set(reasons)],
-      projectStatus: latest?.status ?? null, items: group.items }];
+      items: group.items }];
   }).toSorted((a,b) => (a.targetDate ? deadlineTime(a.targetDate) : Infinity) - (b.targetDate ? deadlineTime(b.targetDate) : Infinity));
 }
 export function queue(snapshot: Snapshot) {

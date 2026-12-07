@@ -24,7 +24,16 @@ function link(url: string | null | undefined, text: string, className = ''): str
 }
 const shortName = (repository: string) => repository.split('/').at(-1) ?? repository;
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+// Deadlines (Target, milestone dueOn) are calendar dates someone picked, so their
+// date part is shown as written, even when GitHub returns dueOn as a timestamp.
 const dateOnly = (value: string) => value.slice(0, 10);
+// An event timestamp (when a project update was posted) is shown as its calendar
+// day in Brasilia time, like every other time on the page.
+const BRASILIA_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' });
+export function brasiliaDay(timestamp: string): string {
+  const time = Date.parse(timestamp);
+  return Number.isFinite(time) ? BRASILIA_DAY.format(time) : dateOnly(timestamp);
+}
 
 export function stateBadge(key: StateKey, detail = '', word: string = STATES[key].word): string {
   const extra = detail ? ` <span class="state__detail">${escapeHtml(detail)}</span>` : '';
@@ -91,7 +100,7 @@ function projectStatus(model: Overview): string {
   const word = latest ? PROJECT_RISK[latest.status] : undefined;
   if (!latest || !word) return '';
   return `<div class="project-status"><p class="project-status__inner">${stateBadge('risk', '', `Project status: ${word}`)}
-<span class="project-status__facts">latest project update ${escapeHtml(dateOnly(latest.createdAt))}</span></p></div>`;
+<span class="project-status__facts">latest project update ${escapeHtml(brasiliaDay(latest.createdAt))}</span></p></div>`;
 }
 
 // Label the earliest date by its source: an item Target or a milestone dueOn.
