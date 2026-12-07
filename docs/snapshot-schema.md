@@ -16,6 +16,9 @@ refresh; it never becomes an empty successful snapshot. CI failure is per reposi
   openThreads, resolvedThreads and nullable checkState.
 - `ci`: repository, nullable defaultBranch, nullable conclusion, status and
   nullable URL. Failure or no runs uses literal status `unavailable`.
+- `prsUnread` (optional): repositories whose PR list or review threads could not
+  be read, set by the live reader. Absent in older snapshots and fixtures, which
+  means none. An `unavailable` CI row alone does not mean the PRs were not read.
 
 `recorded-snapshot.json` is a compact live read through the production readers.
 It retains one board item per observed Status and all PRs, CI and status updates.

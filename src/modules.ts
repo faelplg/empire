@@ -62,6 +62,8 @@ function waiting(model: Overview, now: Date): Module {
   // Scoped to the repositories the snapshot reads (the board's), never every repository of the owner.
   const repos = [...new Set(model.health.map(h => h.repository))];
   const url = repos.length ? `https://github.com/pulls?q=${encodeURIComponent(['is:open is:pr', ...repos.map(r => `repo:${r}`)].join(' '))}` : model.source;
+  // Any repository's PRs unread: the count would be too small, so show no number.
+  if (model.prsUnread.length) return failed('waiting', 'Waiting on Rafael', 'PR read failed', { url, label: 'Open PRs on GitHub' });
   const items = prs.map(pr => {
     const age = Math.max(0, Math.floor((now.getTime() - Date.parse(pr.createdAt)) / DAY));
     const checks = pr.checkState ? `checks ${pr.checkState.toLowerCase()}` : 'checks unavailable';
@@ -181,11 +183,15 @@ function demerzel(panel: DemerzelPanel | null, owner: string | null): Module | n
   const items = [...attention.map(task),
     ...unread.map(p => ({ label: shortName(p.repository), url: null, status: 'nodata' as const,
       meta: `not read: ${NOT_READ[p.outcome]}${p.outcome === 'refused' ? ` (${p.refusal})` : ''}` }))];
-  // Every project unread: the headline says the read failed and no task count is shown.
-  const headline = !read.length ? 'Status read failed' : attention.length ? `${attention.length} of ${plural(tasks.length, 'task')} need attention`
+  // Any project unread: the headline says the read failed, in full or in part, and shows no task count.
+  const partial = read.length > 0 && unread.length > 0;
+  const headline = !read.length ? 'Status read failed' : partial ? 'Status read partly failed' : attention.length ? `${attention.length} of ${plural(tasks.length, 'task')} need attention`
     : tasks.length ? `All ${plural(tasks.length, 'task')} ok` : 'No open tasks';
   const sub = unread.length ? `${unread.length} of ${plural(panel.projects.length, 'project')} not read.` : 'Open tasks across the board’s repositories.';
+  // A partial read keeps Needs you when a task that was read needs attention (that is
+  // known, and not a number); otherwise the worst item, No data.
   return { id: 'demerzel', title: 'Demerzel status', status: worst(items.map(i => i.status)), headline, sub,
+    ...(partial && attention.length ? { answer: 'Demerzel tasks need attention', answerLine: `Demerzel status read partly failed: ${sub.replace(/\.$/, '')}.` } : {}),
     items: cap(items), open: { ...open, label: items.length > MODULE_CAP ? `Open Demerzel, ${items.length} in all` : open.label },
     read: read.length ? formatReadAt(new Date(panel.readAt)) : null };
 }

@@ -116,7 +116,8 @@ test('AC1: fixture answers say what needs Rafael and what is broken', () => {
   const [needs, broken] = buildAnswers(buildModules(buildOverview(snapshot, now, demerzel), now));
   expect(needs).toMatchObject({ sentence: '2 PRs waiting on you', status: 'attention', target: 'waiting' });
   expect(needs.line).toStartWith('Oldest: architecture-systems#7, 3 days waiting.');
-  expect(needs.line).toContain('Demerzel status: 6 of 9 tasks need attention');
+  // The fixture's Demerzel read is partial (aikm refused), so it shows no task count.
+  expect(needs.line).toContain('Demerzel status: Status read partly failed');
   expect(broken).toMatchObject({ sentence: '3 items stuck', status: 'blocked', target: 'stuck' });
   expect(broken.line).toContain('Delivery risk, 1 milestone due by Dec 11');
   // Nothing open: both answers still say it in words, with the ok status.
@@ -266,7 +267,11 @@ test('AC3: Demerzel status: "N of M tasks need attention", "All M tasks ok", "St
   const card = (panel: DemerzelPanel | null) => cards(render(snapshot, panel)).find(c => c.id === 'demerzel');
   const fixture = card(demerzel)!;
   expect(fixture.status).toBe('attention');
-  expect(text(fixture.html)).toContain('6 of 9 tasks need attention');
+  // Partial read (aikm refused): no task count.
+  expect(text(fixture.html)).toContain('Status read partly failed');
+  // A full read shows the count.
+  const full = card({ kind: 'read', readAt: now.toISOString(), projects: [demerzel.kind === 'read' ? demerzel.projects[0]! : null!] })!;
+  expect(text(full.html)).toContain('6 of 9 tasks need attention');
   expect(text(fixture.html)).toContain('1 of 2 projects not read.');
   // Each task shows its own harness state as a word plus its glyph, not one shared Needs-you chip.
   const tasks = [...fixture.html.matchAll(/<li class="module__item"><span class="module__label">(TC-[\d.]+)<\/span>([\s\S]*?)<\/li>/g)];
@@ -310,4 +315,59 @@ test('footer: everything else lives on the board, linked only to the board URL t
   const footer = html.slice(html.indexOf('<footer'), html.indexOf('</footer>'));
   expect(text(footer)).toContain('Everything else lives on the board: Now / Next / Later, all milestones and the backlog.');
   expect(links(footer)).toEqual([{ href: BOARD_URL, text: 'Open the board' }]);
+});
+
+// A failed PR read never shows a number (issue #10 module contract), and only an
+// explicit PR-read failure counts: a CI row marked unavailable is not one.
+test('Waiting on Rafael: one repository\'s PR read failed -> No data, no count, no "Nothing waiting"', () => {
+  const pr = { repository: 'faelplg/radiant', number: 9, title: 'Read PR', url: 'https://github.com/faelplg/radiant/pull/9',
+    createdAt: '2026-12-03T00:00:00Z', isDraft: false, openThreads: 0, resolvedThreads: 0, checkState: 'SUCCESS' };
+  for (const prs of [[pr], []]) {
+    const s = { ...snapshot, prs, prsUnread: ['faelplg/aikm'] } as Snapshot;
+    const modules = buildModules(buildOverview(s, now), now);
+    const waiting = modules.find(m => m.id === 'waiting')!;
+    expect(waiting.status, `${prs.length} PRs`).toBe('nodata');
+    expect(waiting.headline).toBe('PR read failed');
+    expect(waiting.items).toEqual([]);
+    const card = cards(render(s, null)).find(c => c.id === 'waiting')!;
+    expect(text(card.html)).not.toMatch(/\d+ of \d+ PRs|Nothing waiting/);
+    expect(text(card.html)).toContain('Empire shows no number it could not read.');
+    const [needs] = buildAnswers(modules);
+    expect(needs).toMatchObject({ sentence: 'Unknown, the PR read failed', status: 'nodata', target: 'waiting' });
+    expect(text(render(s, null))).not.toMatch(/Nothing waiting on you|Nothing needs you now/);
+  }
+});
+
+test('Waiting on Rafael: only the CI-runs read failed -> the PR count still shows', () => {
+  const s = { ...snapshot, ci: snapshot.ci.map(c => ({ ...c, status: 'unavailable', conclusion: null, url: null })), prsUnread: [] } as Snapshot;
+  const waiting = buildModules(buildOverview(s, now), now).find(m => m.id === 'waiting')!;
+  expect(waiting).toMatchObject({ status: 'attention', headline: '2 of 3 PRs' });
+  // Old snapshots without the field read the same way.
+  expect(buildModules(buildOverview(snapshot, now), now).find(m => m.id === 'waiting')!.headline).toBe('2 of 3 PRs');
+});
+
+// A partial Demerzel read never shows a task count (issue #10 module contract).
+test('Demerzel status: a partial read with tasks needing attention -> no count, the answer says it partly failed', () => {
+  const modules = buildModules(buildOverview({ ...snapshot, prs: [] }, now, demerzel), now);
+  const card = modules.find(m => m.id === 'demerzel')!;
+  expect(card.headline).toBe('Status read partly failed');
+  expect(card.headline).not.toMatch(/\d/);
+  expect(card.status).toBe('attention');
+  expect(card.sub).toBe('1 of 2 projects not read.');
+  const [needs] = buildAnswers(modules);
+  expect(needs).toMatchObject({ sentence: 'Demerzel tasks need attention', status: 'attention', target: 'demerzel' });
+  expect(needs.line).toContain('Demerzel status read partly failed');
+  expect(needs.line).not.toMatch(/\d+ of \d+ tasks/);
+  expect(text(render({ ...snapshot, prs: [] }))).not.toMatch(/\d+ of \d+ tasks need attention|All \d+ tasks? ok|Nothing needs you now/);
+});
+
+test('Demerzel status: a partial read with nothing needing attention -> No data, no count, never "Nothing needs you now"', () => {
+  const quietTasks = { ...statusFixture, tasks: statusFixture.tasks.filter(t => t.id === 'TC-0007.1') };
+  const panel: DemerzelPanel = { kind: 'read', readAt: now.toISOString(), projects: [
+    toProjectStatus('faelplg/radiant', { kind: 'exited', code: 0, stdout: JSON.stringify(quietTasks) }), toProjectStatus('faelplg/aikm', { kind: 'timeout' })] };
+  const modules = buildModules(buildOverview({ ...snapshot, prs: [] }, now, panel), now);
+  const card = modules.find(m => m.id === 'demerzel')!;
+  expect(card).toMatchObject({ status: 'nodata', headline: 'Status read partly failed' });
+  expect(buildAnswers(modules)[0]).toMatchObject({ sentence: 'Unknown, the Demerzel read partly failed', status: 'nodata' });
+  expect(text(render({ ...snapshot, prs: [] }, panel))).not.toMatch(/All \d+ tasks? ok|Nothing needs you now/);
 });

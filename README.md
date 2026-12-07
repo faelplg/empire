@@ -37,7 +37,8 @@ Times are Brasilia time and dates are human dates ("due Dec 11").
   (each a link and one meta line), exactly one open-in-source link with the full
   count when items were cut, and the read time. A failed read is No data and the
   headline says so, never a stale number.
-  - Waiting on Rafael: "N of 3 PRs", drafts included, oldest first.
+  - Waiting on Rafael: "N of 3 PRs", drafts included, oldest first. When any
+    repository's PRs could not be read it shows "PR read failed" and no count.
   - Demerzel status: tasks that need attention (see below).
   - Delivery risk: milestones due within 7 days or overdue, and the project's
     AT_RISK or OFF_TRACK update as one line.
@@ -69,7 +70,9 @@ if it is still running then, Empire aborts it, which stops its commands, and
 waits the last 0.5 seconds for that cleanup. No new Demerzel read starts while
 an earlier one is still running. This runs with each snapshot
 read, so Refresh rereads it too. The module's headline is "N of M tasks need
-attention", "All M tasks ok" or "Status read failed". Its items are the tasks
+attention" or "All M tasks ok" when every project was read, "Status read partly
+failed" when some were not (still Needs you if a task that was read needs
+attention), and "Status read failed" when none were. Its items are the tasks
 that need attention by Demerzel's attention rule, each with its harness state in
 Demerzel's words, then the projects that could not be read and why. Closed tasks
 are only counted. The card is omitted when there is no Demerzel registry.

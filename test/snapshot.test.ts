@@ -31,3 +31,11 @@ test('an item that omits status_changed_at reads as null', () => {
   delete s.items[0]!.status_changed_at;
   expect(schema.parseSnapshot(s).items[0]!.status_changed_at).toBeNull();
 });
+
+test('prsUnread is optional: absent parses, a string list parses, anything else is refused', async () => {
+  const { parseSnapshot } = await import('../src/snapshot');
+  const base = (await import('../fixtures/snapshot.json')).default;
+  expect(parseSnapshot(structuredClone(base)).prsUnread).toBeUndefined();
+  expect(parseSnapshot({ ...structuredClone(base), prsUnread: ['faelplg/aikm'] }).prsUnread).toEqual(['faelplg/aikm']);
+  for (const bad of [null, 'faelplg/aikm', [1]]) expect(() => parseSnapshot({ ...structuredClone(base), prsUnread: bad })).toThrow();
+});

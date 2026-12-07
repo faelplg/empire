@@ -199,6 +199,8 @@ for (const failure of ['PR-list','review-thread','metadata','Actions']) {
         createdAt:'2026-12-02T00:00:00Z',isDraft:false,openThreads:1,resolvedThreads:1,checkState:'SUCCESS',
       })));
     await expect(result).resolves.toEqual({
+      // Only a PR-list or review-thread failure marks the repository's PRs unread.
+      prsUnread:failedPRs ? ['owner/broken'] : [],
       prs:expectedPRs,
       ci:[
         {repository:'owner/broken',defaultBranch:failure === 'Actions' ? 'master' : null,
