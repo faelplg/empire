@@ -48,6 +48,8 @@ function contract(card: Card, label: string) {
   expect(items.length, where).toBeLessThanOrEqual(MODULE_CAP);
   for (const item of items) {
     expect(item, where).toMatch(/class="module__label"/);
+    // Every item with a source is a link to it; only Demerzel items have no per-item source.
+    if (card.id !== 'demerzel') expect(item, where).toMatch(/<a class="module__label" href="https:\/\/github\.com\/[^"]+">/);
     expect(item.split('class="module__meta"').length - 1, where).toBe(1);
     expect(chips(item), where).toHaveLength(1);
   }
@@ -199,7 +201,7 @@ test('AC3: CI health lists problem repos first and collapses all green to "All N
   const fixture = ci(render(snapshot));
   expect(fixture.status).toBe('nodata');
   expect(text(fixture.html)).toContain('1 of 2 repos readable');
-  expect(text(fixture.html)).toContain('empire');
+  expect(links(fixture.html)).toContainEqual({ href: 'https://github.com/faelplg/empire/actions', text: 'empire' });
   expect(text(fixture.html)).not.toContain('faelplg.github.io');
   const green = ci(render({ ...snapshot, ci: snapshot.ci.filter(c => c.status !== 'unavailable') }));
   expect(green.status).toBe('ok');

@@ -58,8 +58,9 @@ function failed(id: string, title: string, headline: string, open: Module['open'
 
 function waiting(model: Overview, now: Date): Module {
   const { n, cap: limit, draftCount, prs, oldest } = model.waitingOnRafael;
-  const owner = ownerOf(model.source);
-  const url = owner ? `https://github.com/pulls?q=${encodeURIComponent(`is:open is:pr user:${owner}`)}` : model.source;
+  // Scoped to the repositories the snapshot reads (the board's), never every repository of the owner.
+  const repos = [...new Set(model.health.map(h => h.repository))];
+  const url = repos.length ? `https://github.com/pulls?q=${encodeURIComponent(['is:open is:pr', ...repos.map(r => `repo:${r}`)].join(' '))}` : model.source;
   const items = prs.map(pr => {
     const age = Math.max(0, Math.floor((now.getTime() - Date.parse(pr.createdAt)) / DAY));
     const checks = pr.checkState ? `checks ${pr.checkState.toLowerCase()}` : 'checks unavailable';
@@ -133,7 +134,8 @@ function ci(model: Overview): Module {
     const branch = h.defaultBranch ?? 'default branch';
     const what = status === 'nodata' ? 'not read' : status === 'blocked' ? 'CI red'
       : (h.conclusion ?? h.status).replaceAll('_', ' ').replace(/^success$/, 'passing');
-    return { label: shortName(h.repository), url: h.source, status, meta: `${what} on ${branch}` };
+    // A repository whose run could not be read still links to its Actions page.
+    return { label: shortName(h.repository), url: h.source ?? `https://github.com/${h.repository}/actions`, status, meta: `${what} on ${branch}` };
   });
   const total = repos.length;
   const open = openLink(url, 0, 0, '', 'Open repositories on GitHub');

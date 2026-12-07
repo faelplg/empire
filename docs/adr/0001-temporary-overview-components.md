@@ -28,6 +28,10 @@ While they live in Empire:
 
 In v0.2 (issue #12) they move to `faelplg/design-systems` as Longward tool-variant components with their own state tokens, and Empire consumes them from there. Empire then deletes its own copies.
 
+## Temporary source links
+
+Each module's open-in-source link should land on a saved board view, and Demerzel status on the Demerzel cockpit (faelplg/demerzel#33). Neither exists yet (issue #10, blocked-by b), so v0.1 uses fallbacks derived from the board URL and the repositories the snapshot reads: Stuck work and Delivery risk open the board; Waiting on Rafael opens a GitHub pull request search scoped with `repo:` qualifiers to those repositories; CI health opens the owner's repository list; Demerzel status opens the Demerzel repository. Each is replaced by its saved view, or by the cockpit, when that exists. Item links follow the same rule: every item with a source links to it (a CI repository whose run could not be read links to its Actions page), and Demerzel tasks stay plain text because Demerzel exposes no per-task URL.
+
 ## Consequences
 
 - v0.1 can ship the structure and the cuts without waiting for the design system.

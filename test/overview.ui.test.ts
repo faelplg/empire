@@ -39,7 +39,10 @@ test('Waiting on Rafael says "N of 3 PRs" as text for 0, 2 and 3, oldest first, 
   expect(text(over)).toContain('4 of 3 PRs');
   expect(text(over)).toContain('Over the cap by 1.');
   expect(text(over)).toContain('Open all 4 PRs on GitHub');
-  expect(over).toContain('href="https://github.com/pulls?q=is%3Aopen%20is%3Apr%20user%3Afaelplg"');
+  // The search is scoped to the repositories the snapshot reads, never the whole owner.
+  const repos = snapshot.ci.map(c => c.repository);
+  expect(over).toContain(`href="https://github.com/pulls?q=${encodeURIComponent(['is:open is:pr', ...repos.map(r => `repo:${r}`)].join(' '))}"`);
+  expect(over).not.toContain('user%3A');
 });
 
 test('escapes every dynamic string and drops non-http links', () => {
