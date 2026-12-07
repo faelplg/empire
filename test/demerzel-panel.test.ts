@@ -6,7 +6,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathS
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  STATUS_ARGS, DEMERZEL_TIMEOUT_MS, demerzelConfig, readDemerzel, registryFor, spawnStatus, toProjectStatus, parseEnvelope,
+  STATUS_ARGS, DEMERZEL_TIMEOUT_MS, MAX_STATUS_BYTES, MAX_CONCURRENT_READS, demerzelConfig, readDemerzel, registryFor, spawnStatus, toProjectStatus, parseEnvelope,
   type DemerzelConfig, type DemerzelPanel, type Spawn, type RunResult,
 } from '../src/demerzel';
 import { buildOverview } from '../src/overview';
@@ -35,19 +35,21 @@ const exited = (code: number, stdout: string): RunResult => ({ kind: 'exited', c
 // A throwaway Mac layout: checkouts under <root>/checkouts, Demerzel state under <root>/state.
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'empire-demerzel-')));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
-function layout(name: string, { registry = true, git = true } = {}): DemerzelConfig {
+function layout(name: string, { registry = true, git = true, repos = ['radiant'] } = {}): DemerzelConfig {
   const base = join(root, name); const checkouts = join(base, 'checkouts'); const state = join(base, 'state', 'demerzel');
-  const checkout = join(checkouts, 'faelplg', 'radiant');
-  mkdirSync(checkout, { recursive: true });
-  if (git) mkdirSync(join(checkout, '.git'));
-  if (registry) {
-    const key = `radiant-${createHash('sha256').update(checkout).digest('hex').slice(0, 12)}`;
-    mkdirSync(join(state, 'projects', key, 'tasks'), { recursive: true });
+  for (const repo of repos) {
+    const checkout = join(checkouts, 'faelplg', repo);
+    mkdirSync(checkout, { recursive: true });
+    if (git) mkdirSync(join(checkout, '.git'));
+    if (registry) {
+      const key = `${repo}-${createHash('sha256').update(checkout).digest('hex').slice(0, 12)}`;
+      mkdirSync(join(state, 'projects', key, 'tasks'), { recursive: true });
+    }
   }
-  return { stateRoot: state, checkoutsRoot: checkouts, bin: 'demerzel', timeoutMs: DEMERZEL_TIMEOUT_MS };
+  return { stateRoot: state, checkoutsRoot: checkouts, bin: 'demerzel', timeoutMs: DEMERZEL_TIMEOUT_MS, maxBytes: MAX_STATUS_BYTES };
 }
 function recorder(result: RunResult = exited(1, STATUS)) {
-  const calls: { argv: string[]; cwd: string; timeoutMs: number }[] = [];
+  const calls: { argv: string[]; cwd: string; timeoutMs: number; maxBytes: number }[] = [];
   const spawn: Spawn = async (argv, options) => { calls.push({ argv, ...options }); return result; };
   return { calls, spawn };
 }
@@ -91,12 +93,16 @@ test('AC1: readDemerzel finds the registry the way Demerzel keys it and reads th
   const config = layout('found');
   const { calls, spawn } = recorder();
   const panel = await readDemerzel(['faelplg/radiant', 'faelplg/empire', 'faelplg/radiant'], config, spawn, () => now);
-  expect(calls).toEqual([{ argv: ['demerzel', 'status', '--all', '--json'], cwd: join(config.checkoutsRoot, 'faelplg', 'radiant'), timeoutMs: DEMERZEL_TIMEOUT_MS }]);
+  expect(calls).toEqual([{ argv: ['demerzel', 'status', '--all', '--json'], cwd: join(config.checkoutsRoot, 'faelplg', 'radiant'),
+    timeoutMs: expect.any(Number), maxBytes: MAX_STATUS_BYTES }]);
+  // Each command gets what is left of the whole read's budget, never more than the timeout.
+  expect(calls[0]!.timeoutMs).toBeLessThanOrEqual(DEMERZEL_TIMEOUT_MS);
+  expect(calls[0]!.timeoutMs).toBeGreaterThan(DEMERZEL_TIMEOUT_MS - 1000);
   expect(panel).toMatchObject({ kind: 'read', readAt: now.toISOString(), projects: [{ repository: 'faelplg/radiant', outcome: 'read' }] });
 });
 
 test('the configuration follows Demerzel: XDG_STATE_HOME when absolute, else ~/.local/state', () => {
-  expect(demerzelConfig({ HOME: '/Users/x' })).toEqual({ stateRoot: '/Users/x/.local/state/demerzel', checkoutsRoot: '/Users/x/workspaces/github', bin: 'demerzel', timeoutMs: DEMERZEL_TIMEOUT_MS });
+  expect(demerzelConfig({ HOME: '/Users/x' })).toEqual({ stateRoot: '/Users/x/.local/state/demerzel', checkoutsRoot: '/Users/x/workspaces/github', bin: 'demerzel', timeoutMs: DEMERZEL_TIMEOUT_MS, maxBytes: MAX_STATUS_BYTES });
   expect(demerzelConfig({ HOME: '/Users/x', XDG_STATE_HOME: '/s', EMPIRE_CHECKOUTS_ROOT: '/c', EMPIRE_DEMERZEL_BIN: '/opt/demerzel' }))
     .toMatchObject({ stateRoot: '/s/demerzel', checkoutsRoot: '/c', bin: '/opt/demerzel' });
   expect(demerzelConfig({ HOME: '/Users/x', XDG_STATE_HOME: 'relative' })?.stateRoot).toBe('/Users/x/.local/state/demerzel');
@@ -130,6 +136,7 @@ test('AC2: a missing command, a refusal, a timeout, bad output and a crash each 
     [{ kind: 'missing' }, 'radiant not read: the demerzel command was not found on this Mac.'],
     [exited(2, REFUSAL), 'radiant not read: Demerzel refused the status read (backend-unavailable).'],
     [{ kind: 'timeout' }, 'radiant not read: Demerzel did not answer in time.'],
+    [{ kind: 'too-large' }, 'radiant not read: Demerzel answered with more output than Empire reads.'],
     [exited(0, 'not json'), 'radiant not read: Demerzel answered with output Empire could not read.'],
     [exited(1, REFUSAL), 'radiant not read: Demerzel answered with output Empire could not read.'],
     [exited(2, STATUS), 'radiant not read: Demerzel answered with output Empire could not read.'],
@@ -148,18 +155,91 @@ test('AC2: a missing command, a refusal, a timeout, bad output and a crash each 
   expect(text(demerzelBlock({ kind: 'unavailable' }))).toContain('Demerzel status could not be read, so no task is shown.');
 });
 
-test('AC2: the real spawner reports a missing binary, bounds a hung command, and reads a valid one', async () => {
-  const cwd = root;
-  expect(await spawnStatus([join(root, 'no-such-demerzel'), ...STATUS_ARGS], { cwd, timeoutMs: 1000 })).toEqual({ kind: 'missing' });
-  const hung = script('hung-demerzel', 'sleep 30');
-  const started = Date.now();
-  expect(await spawnStatus([hung, ...STATUS_ARGS], { cwd, timeoutMs: 200 })).toEqual({ kind: 'timeout' });
-  expect(Date.now() - started).toBeLessThan(2000);
+// A process is gone once signal 0 can no longer reach it.
+function alive(pid: number): boolean {
+  try { process.kill(pid, 0); return true; } catch { return false; }
+}
+async function gone(pids: number[]): Promise<boolean> {
+  for (let i = 0; i < 50 && pids.some(alive); i++) await Bun.sleep(10);
+  return !pids.some(alive);
+}
+const pidsIn = (path: string) => readFileSync(path, 'utf8').trim().split(/\s+/).map(Number);
+const limits = (timeoutMs: number, maxBytes = MAX_STATUS_BYTES) => ({ cwd: root, timeoutMs, maxBytes });
+
+test('AC2: the real spawner reports a missing binary and reads a valid command in full', async () => {
+  expect(await spawnStatus([join(root, 'no-such-demerzel'), ...STATUS_ARGS], limits(1000))).toEqual({ kind: 'missing' });
   const fixturePath = join(root, 'status.json'); writeFileSync(fixturePath, STATUS);
   const good = script('fixture-demerzel', `[ "$*" = "status --all --json" ] || exit 99\ncat '${fixturePath}'\nexit 1`);
-  const result = await spawnStatus([good, ...STATUS_ARGS], { cwd, timeoutMs: 2000 });
-  expect(result).toMatchObject({ kind: 'exited', code: 1 });
+  const result = await spawnStatus([good, ...STATUS_ARGS], limits(2000));
+  expect(result).toEqual({ kind: 'exited', code: 1, stdout: STATUS });
   expect(toProjectStatus('faelplg/radiant', result).outcome).toBe('read');
+  // Output exactly at the limit is still read.
+  expect(await spawnStatus([good, ...STATUS_ARGS], limits(2000, Buffer.byteLength(STATUS)))).toMatchObject({ kind: 'exited', code: 1 });
+});
+
+test('AC2: on a timeout the command, its children and its output read are stopped and reaped', async () => {
+  // The timeout leaves sh ample time to write its PIDs even on a loaded machine.
+  // The command hands its stdout to a child and waits: killing only the command would leave the pipe open.
+  const pids = join(root, 'hung.pids');
+  const hung = script('hung-demerzel', `sleep 30 &\necho "$$ $!" > '${pids}'\nwait`);
+  let started = Date.now();
+  expect(await spawnStatus([hung, ...STATUS_ARGS], limits(1500))).toEqual({ kind: 'timeout' });
+  expect(Date.now() - started).toBeLessThan(3000);
+  expect(await gone(pidsIn(pids))).toBe(true);
+  // The command closes stdout early and then hangs: the timeout still covers its exit.
+  const closedPids = join(root, 'closed.pids');
+  const closed = script('closed-demerzel', `echo "$$" > '${closedPids}'\nexec >&-\nsleep 30`);
+  started = Date.now();
+  expect(await spawnStatus([closed, ...STATUS_ARGS], limits(1500))).toEqual({ kind: 'timeout' });
+  expect(Date.now() - started).toBeLessThan(3000);
+  expect(await gone(pidsIn(closedPids))).toBe(true);
+});
+
+test('AC2: output past the byte limit stops the read at once and kills and reaps the command', async () => {
+  const pids = join(root, 'noisy.pids');
+  const noisy = script('noisy-demerzel', `echo "$$" > '${pids}'\nexec yes '{"ok":true}'`);
+  const started = Date.now();
+  expect(await spawnStatus([noisy, ...STATUS_ARGS], limits(5000, 64_000))).toEqual({ kind: 'too-large' });
+  expect(Date.now() - started).toBeLessThan(2000);
+  expect(await gone(pidsIn(pids))).toBe(true);
+  // A large envelope that completes is refused the same way, never parsed.
+  const big = join(root, 'big.json'); writeFileSync(big, JSON.stringify({ ...statusFixture, tasks: Array(400).fill(statusFixture.tasks[0]) }));
+  const finished = script('big-demerzel', `cat '${big}'\nexit 0`);
+  expect(await spawnStatus([finished, ...STATUS_ARGS], limits(5000, 64_000))).toEqual({ kind: 'too-large' });
+});
+
+test('AC2: oversized output through the overview handler still serves the full page with HTTP 200', async () => {
+  const config = layout('oversized');
+  const noisy = script('endless-demerzel', `exec yes '{"ok":true,"command":"status","tasks":['`);
+  // The board lists radiant among its repositories, as the live snapshot does.
+  const board = { ...snapshot, ci: [...snapshot.ci, { ...snapshot.ci[0]!, repository: 'faelplg/radiant' }] };
+  const handle = createHandler(async () => board, () => now, { demerzel: repositories => readDemerzel(repositories, { ...config, bin: noisy }) });
+  const started = Date.now();
+  const response = await handle(new Request('http://127.0.0.1/'));
+  expect(response.status).toBe(200);
+  expect(Date.now() - started).toBeLessThan(DEMERZEL_TIMEOUT_MS);
+  const html = await response.text();
+  expect(text(blockOf(html))).toContain('radiant not read: Demerzel answered with more output than Empire reads.');
+  for (const part of ['Waiting on Rafael: 2 of 3 PRs', 'Milestones at risk', 'Current wave', 'CI on the default branch', 'Bot routines']) expect(text(html)).toContain(part);
+});
+
+test('AC2: at most four commands run at once, and the timeout bounds the whole read', async () => {
+  const repos = Array.from({ length: 9 }, (_, i) => `repo${i}`);
+  const config = { ...layout('many', { repos }), timeoutMs: 200 };
+  let running = 0; let peak = 0; const calls: number[] = [];
+  // Each fake command hangs until just past its own timeout.
+  const spawn: Spawn = async (_argv, { timeoutMs }) => {
+    calls.push(timeoutMs); running++; peak = Math.max(peak, running);
+    await Bun.sleep(timeoutMs + 5); running--; return { kind: 'timeout' };
+  };
+  const started = Date.now();
+  const panel = await readDemerzel(repos.map(r => `faelplg/${r}`), config, spawn);
+  expect(MAX_CONCURRENT_READS).toBe(4);
+  expect(peak).toBe(4);
+  // The first four use up the budget; the other five time out without starting a process.
+  expect(calls.length).toBe(4);
+  expect(Date.now() - started).toBeLessThan(1000);
+  expect(panel.kind === 'read' && panel.projects.map(p => p.outcome)).toEqual(Array(9).fill('timeout'));
 });
 
 test('AC2: through the server, every Demerzel failure still serves the full overview with HTTP 200', async () => {
@@ -207,19 +287,72 @@ test('AC3: every process a U7 helper starts is exactly `demerzel status --all --
   for (const call of calls) expect(call.argv.slice(1)).toEqual(['status', '--all', '--json']);
 });
 
-test('AC3: the U7 code has one spawn, of the status read only, and no file write or herdr call', () => {
-  const source = readFileSync(new URL('../src/demerzel.ts', import.meta.url), 'utf8');
-  const code = source.replace(/\/\/.*$/gm, '');
-  expect(code.match(/Bun\.spawn\w*\(|child_process|\bexec(Sync|File)?\(|\bspawnSync\(/g)).toEqual(['Bun.spawn(']);
-  expect(code).toContain('[config.bin, ...STATUS_ARGS]');
-  expect(code).not.toMatch(/writeFile|appendFile|mkdir|rmSync|\brm\(|rename|unlink|openSync|copyFile|symlink|truncate|chmod/);
-  expect(code).not.toMatch(/['"`](dispatch|resume|collect|close|wait|units)['"`]/);
-  expect(code).not.toMatch(/herdr/i);
+// Allowlist of what src/demerzel.ts may touch outside plain computation. Anything
+// else (Bun.write, Bun.file(...).writer(), a node:fs write, fetch, another spawn,
+// a dynamic import) is a violation, so a new side effect fails this test.
+const ALLOWED_IMPORTS: Record<string, string[]> = {
+  'node:crypto': ['createHash'], 'node:fs': ['existsSync', 'realpathSync', 'statSync'], 'node:path': ['basename', 'isAbsolute', 'join'],
+};
+function sideEffectViolations(source: string): string[] {
+  const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+  const found: string[] = [];
+  const imports = [...code.matchAll(/^\s*import\b[^;]*;?/gm)].map(m => m[0].trim());
+  for (const statement of imports) {
+    const named = /^import\s+(type\s+)?\{([^}]*)\}\s+from\s+'([^']+)';?$/.exec(statement);
+    if (!named) { found.push(`import form: ${statement}`); continue; }
+    if (named[1]) continue;
+    const allowed = ALLOWED_IMPORTS[named[3]!];
+    for (const name of named[2]!.split(',').map(n => n.trim()).filter(Boolean)) {
+      if (!allowed?.includes(name.replace(/^type\s+/, ''))) found.push(`import ${name} from ${named[3]}`);
+    }
+  }
+  const checks: [RegExp, string][] = [
+    [/\bBun\b(?!\.spawn\b)/g, 'Bun API other than Bun.spawn'],
+    [/\bprocess\b(?!\.env\b|\.kill\(-child\.pid,)/g, 'process API other than env and the group kill'],
+    [/\b(require|fetch|eval|globalThis|XMLHttpRequest|WebSocket|Worker|Deno|navigator)\b/g, 'forbidden global'],
+    [/\bimport\s*\(/g, 'dynamic import'],
+    [/\bnew\s+Function\b/g, 'new Function'],
+    [/\.(write|writer|writeFile\w*|append\w*|mkdir\w*|rm\w*|unlink\w*|rename\w*|copy\w*|symlink\w*|truncate\w*|chmod\w*)\s*\(/g, 'write call'],
+    [/['"`](dispatch|resume|collect|close|wait|units)['"`]/g, 'another Demerzel command'],
+    [/herdr/gi, 'herdr'],
+  ];
+  for (const [pattern, label] of checks) for (const m of code.matchAll(pattern)) found.push(`${label}: ${m[0]}`);
+  const spawns = code.match(/Bun\.spawn\s*\(/g) ?? [];
+  if (spawns.length !== 1) found.push(`${spawns.length} Bun.spawn calls`);
+  if (!code.includes('[config.bin, ...STATUS_ARGS]')) found.push('status argv missing');
+  return found;
+}
+const U7_SOURCE = readFileSync(new URL('../src/demerzel.ts', import.meta.url), 'utf8');
+
+test('AC3: the U7 code only uses allowlisted side effects: one spawn of the status read, reads and a group kill', () => {
+  expect(sideEffectViolations(U7_SOURCE)).toEqual([]);
   // Outside the GitHub client (gh) and U7, no source file starts a process.
   for (const file of readdirSync(new URL('../src', import.meta.url), { recursive: true }).map(String).filter(f => f.endsWith('.ts'))) {
     if (['github/client.ts', 'demerzel.ts'].includes(file)) continue;
     expect(readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8'), file).not.toMatch(/Bun\.spawn|child_process/);
   }
+});
+
+test('AC3: the guard fails when a forbidden write, spawn or network call is injected', () => {
+  const injected = [
+    "await Bun.write('/tmp/x', 'y');",
+    "Bun.file('/tmp/x').writer().write('y');",
+    "const B = Bun; await B.write('/tmp/x', 'y');",
+    "Bun['write']('/tmp/x', 'y');",
+    "import { writeFileSync } from 'node:fs';",
+    "import { existsSync, appendFileSync } from 'node:fs';",
+    "import fs from 'node:fs';",
+    "import * as cp from 'node:child_process';",
+    "const fs = require('node:fs');",
+    "const fs = await import('node:fs');",
+    "await fetch('http://127.0.0.1:1');",
+    "process.stdout.write('x');",
+    "globalThis.Bun.write('x', 'y');",
+    "Bun.spawn(['demerzel', 'dispatch', 'U1']);",
+    "Bun.spawn(['herdr', 'pane', 'send']);",
+    "Bun.$`demerzel close U1`;",
+  ];
+  for (const line of injected) expect(sideEffectViolations(`${U7_SOURCE}\n${line}\n`).length, line).toBeGreaterThan(0);
 });
 
 test('AC3: the Demerzel block has no control: no link, form, button, field or script', () => {

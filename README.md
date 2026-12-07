@@ -38,8 +38,11 @@ Demerzel tasks are read only. For each board repository whose checkout is at
 `~/workspaces/github/<owner>/<name>` (set `EMPIRE_CHECKOUTS_ROOT` to change the
 root) and has a Demerzel registry (`$XDG_STATE_HOME/demerzel`, else
 `~/.local/state/demerzel`, keyed the way Demerzel keys it), Empire runs
-`demerzel status --all --json` in that checkout, with a 3 second timeout
-(set `EMPIRE_DEMERZEL_BIN` to use another binary). This runs with each snapshot
+`demerzel status --all --json` in that checkout (set `EMPIRE_DEMERZEL_BIN` to
+use another binary). At most four commands run at once, the whole read has a
+3 second budget, and Empire reads at most 1 MB of each command's output. A
+command past either limit is killed with its process group before the page
+renders. This runs with each snapshot
 read, so Refresh rereads it too. The panel lists the open tasks, those needing
 attention first, each with its harness state as a word and a glyph (Working,
 Blocked, Idle, Unknown, Lost, Launching, Interrupted, Launch failed) and
@@ -48,7 +51,7 @@ are only counted.
 
 Empire never runs any other Demerzel command, never dispatches, opens a pane or
 talks to herdr, and the block has no controls. When there is no registry, the
-command is missing or refused, it times out, or its output cannot be read, the
+command is missing or refused, it times out, its output is too large or cannot be read, the
 block says so in text and the rest of the overview loads as usual.
 
 Delivery-state colors are temporary values in `src/ui/tokens.css` until the

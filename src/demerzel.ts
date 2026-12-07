@@ -10,8 +10,14 @@ import { basename, isAbsolute, join } from 'node:path';
 
 // The only arguments Empire ever passes to Demerzel.
 export const STATUS_ARGS = ['status', '--all', '--json'] as const;
-// Short on purpose: a hung Demerzel must not stall the overview.
+// Short on purpose: a hung Demerzel must not stall the overview. It bounds each
+// command and also the whole read across projects.
 export const DEMERZEL_TIMEOUT_MS = 3_000;
+// The most stdout Empire reads from one command. A status envelope is a few
+// kilobytes per task; anything past this is not read, and the command is stopped.
+export const MAX_STATUS_BYTES = 1_000_000;
+// How many status commands run at once.
+export const MAX_CONCURRENT_READS = 4;
 
 // Demerzel's own vocabulary (demerzel src/core/types.ts).
 const LIFECYCLES = ['recorded', 'launching', 'launch-failed', 'launched', 'collected', 'closed'] as const;
@@ -29,14 +35,14 @@ export interface DemerzelTask {
 export type ProjectStatus =
   | { repository: string; outcome: 'read'; tasks: DemerzelTask[]; closed: number }
   | { repository: string; outcome: 'refused'; refusal: string }
-  | { repository: string; outcome: 'missing-command' | 'timeout' | 'bad-output' | 'failed' };
+  | { repository: string; outcome: 'missing-command' | 'timeout' | 'too-large' | 'bad-output' | 'failed' };
 export type DemerzelPanel =
   | { kind: 'no-registry' }
   | { kind: 'unavailable' }
   | { kind: 'read'; readAt: string; projects: ProjectStatus[] };
 
-export type RunResult = { kind: 'exited'; code: number | null; stdout: string } | { kind: 'missing' } | { kind: 'timeout' } | { kind: 'failed' };
-export type Spawn = (argv: string[], options: { cwd: string; timeoutMs: number }) => Promise<RunResult>;
+export type RunResult = { kind: 'exited'; code: number | null; stdout: string } | { kind: 'missing' } | { kind: 'timeout' } | { kind: 'too-large' } | { kind: 'failed' };
+export type Spawn = (argv: string[], options: { cwd: string; timeoutMs: number; maxBytes: number }) => Promise<RunResult>;
 
 export interface DemerzelConfig {
   // Demerzel's state root: $XDG_STATE_HOME/demerzel, else ~/.local/state/demerzel.
@@ -45,6 +51,7 @@ export interface DemerzelConfig {
   checkoutsRoot: string;
   bin: string;
   timeoutMs: number;
+  maxBytes: number;
 }
 
 // Null without HOME: there is then no registry to look for.
@@ -54,7 +61,8 @@ export function demerzelConfig(env: Record<string, string | undefined> = process
   const state = absolute(env.XDG_STATE_HOME) ?? (home ? join(home, '.local/state') : null);
   const checkouts = absolute(env.EMPIRE_CHECKOUTS_ROOT) ?? (home ? join(home, 'workspaces/github') : null);
   if (!state || !checkouts) return null;
-  return { stateRoot: join(state, 'demerzel'), checkoutsRoot: checkouts, bin: env.EMPIRE_DEMERZEL_BIN || 'demerzel', timeoutMs: DEMERZEL_TIMEOUT_MS };
+  return { stateRoot: join(state, 'demerzel'), checkoutsRoot: checkouts, bin: env.EMPIRE_DEMERZEL_BIN || 'demerzel',
+    timeoutMs: DEMERZEL_TIMEOUT_MS, maxBytes: MAX_STATUS_BYTES };
 }
 
 // Demerzel keys a project by its main checkout: projects/<name>-<first 12 hex of
@@ -126,8 +134,10 @@ export function toProjectStatus(repository: string, result: RunResult): ProjectS
 
 const REPOSITORY = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
-// Reads the status of every board repository that has a Demerzel registry, in
-// parallel, each bounded by the timeout. Never throws.
+// Reads the status of every board repository that has a Demerzel registry, at
+// most MAX_CONCURRENT_READS at a time. The timeout bounds each command and the
+// whole read: a project whose turn comes after it is reported as a timeout
+// without starting anything. Never throws.
 export async function readDemerzel(repositories: string[], config: DemerzelConfig | null, spawn: Spawn = spawnStatus,
   clock: () => Date = () => new Date()): Promise<DemerzelPanel> {
   try {
@@ -138,35 +148,80 @@ export async function readDemerzel(repositories: string[], config: DemerzelConfi
       return hit ? [{ repository, checkout: hit.checkout }] : [];
     });
     if (!found.length) return { kind: 'no-registry' };
-    const projects = await Promise.all(found.map(async ({ repository, checkout }) => {
-      const result = await spawn([config.bin, ...STATUS_ARGS], { cwd: checkout, timeoutMs: config.timeoutMs }).catch((): RunResult => ({ kind: 'failed' }));
-      return toProjectStatus(repository, result);
-    }));
+    const deadline = Date.now() + config.timeoutMs;
+    const projects: ProjectStatus[] = new Array(found.length);
+    let next = 0;
+    const worker = async () => {
+      while (next < found.length) {
+        const index = next++; const { repository, checkout } = found[index]!;
+        const left = deadline - Date.now();
+        const result: RunResult = left <= 0 ? { kind: 'timeout' }
+          : await spawn([config.bin, ...STATUS_ARGS], { cwd: checkout, timeoutMs: Math.min(config.timeoutMs, left), maxBytes: config.maxBytes })
+            .catch((): RunResult => ({ kind: 'failed' }));
+        projects[index] = toProjectStatus(repository, result);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(MAX_CONCURRENT_READS, found.length) }, worker));
     return { kind: 'read', readAt: clock().toISOString(), projects };
   } catch {
     return { kind: 'unavailable' };
   }
 }
 
-// The one process Empire starts for Demerzel: no stdin, stderr dropped, killed
-// at the timeout. A missing binary is reported, not thrown.
-export const spawnStatus: Spawn = async (argv, { cwd, timeoutMs }) => {
+type Output = { stdout: string } | 'too-large' | 'failed';
+// Reads stdout up to maxBytes, stopping at the first byte past the limit.
+async function readLimited(reader: ReadableStreamDefaultReader<Uint8Array>, maxBytes: number): Promise<Output> {
+  const chunks: Uint8Array[] = []; let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxBytes) return 'too-large';
+      chunks.push(value);
+    }
+  } catch {
+    return 'failed';
+  }
+  return { stdout: new TextDecoder().decode(Buffer.concat(chunks)) };
+}
+
+// The one process Empire starts for Demerzel: no stdin, stderr dropped, in its own
+// process group. Unless it exits on its own with complete output within the
+// timeout and the byte limit, the whole group is killed, the output read is
+// cancelled and the child is reaped before this returns. A missing binary is
+// reported, not thrown.
+export const spawnStatus: Spawn = async (argv, { cwd, timeoutMs, maxBytes }) => {
   let child: ReturnType<typeof Bun.spawn<'ignore', 'pipe', 'ignore'>>;
   try {
-    child = Bun.spawn(argv, { cwd, stdin: 'ignore', stdout: 'pipe', stderr: 'ignore' });
+    child = Bun.spawn(argv, { cwd, stdin: 'ignore', stdout: 'pipe', stderr: 'ignore', detached: true });
   } catch (error) {
     return (error as { code?: string }).code === 'ENOENT' ? { kind: 'missing' } : { kind: 'failed' };
   }
+  const reader = child.stdout.getReader();
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<RunResult>(resolve => {
-    timer = setTimeout(() => { child.kill('SIGKILL'); resolve({ kind: 'timeout' }); }, timeoutMs);
-  });
+  const timeout = new Promise<RunResult>(resolve => { timer = setTimeout(() => resolve({ kind: 'timeout' }), timeoutMs); });
   const run = (async (): Promise<RunResult> => {
-    const stdout = await new Response(child.stdout).text();
-    return { kind: 'exited', code: await child.exited, stdout };
-  })().catch((): RunResult => ({ kind: 'failed' }));
-  try { return await Promise.race([run, timeout]); } finally { clearTimeout(timer); }
+    const output = await readLimited(reader, maxBytes);
+    if (typeof output === 'string') return { kind: output };
+    return { kind: 'exited', code: await child.exited, stdout: output.stdout };
+  })();
+  let result: RunResult = { kind: 'failed' };
+  try {
+    result = await Promise.race([run, timeout]);
+  } finally {
+    clearTimeout(timer);
+    if (result.kind !== 'exited') await stop(child, reader);
+  }
+  return result;
 };
+
+async function stop(child: { pid: number; exited: Promise<number>; kill: (signal?: number | NodeJS.Signals) => void },
+  reader: ReadableStreamDefaultReader<Uint8Array>) {
+  try { process.kill(-child.pid, 'SIGKILL'); } catch { try { child.kill('SIGKILL'); } catch { /* already gone */ } }
+  await reader.cancel().catch(() => {});
+  await child.exited.catch(() => {});
+}
 
 export type DemerzelSource = (repositories: string[]) => Promise<DemerzelPanel>;
 export const liveDemerzel: DemerzelSource = repositories => readDemerzel(repositories, demerzelConfig());

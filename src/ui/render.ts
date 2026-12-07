@@ -203,6 +203,7 @@ ${column('later', 'Later', 'Other open items', model.later)}
 const DEMERZEL_ABSENT: Record<Exclude<ProjectStatus['outcome'], 'read' | 'refused'>, string> = {
   'missing-command': 'not read: the demerzel command was not found on this Mac.',
   timeout: 'not read: Demerzel did not answer in time.',
+  'too-large': 'not read: Demerzel answered with more output than Empire reads.',
   'bad-output': 'not read: Demerzel answered with output Empire could not read.',
   failed: 'not read: the demerzel status command failed.',
 };
