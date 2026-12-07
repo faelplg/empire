@@ -186,7 +186,7 @@ function demerzel(panel: DemerzelPanel | null, owner: string | null): Module | n
     : tasks.length ? `All ${plural(tasks.length, 'task')} ok` : 'No open tasks';
   const sub = unread.length ? `${unread.length} of ${plural(panel.projects.length, 'project')} not read.` : 'Open tasks across the board’s repositories.';
   return { id: 'demerzel', title: 'Demerzel status', status: worst(items.map(i => i.status)), headline, sub,
-    items: cap(items), open: { ...open, label: items.length > MODULE_CAP ? `${open.label}, ${items.length} in all` : open.label },
+    items: cap(items), open: { ...open, label: items.length > MODULE_CAP ? `Open Demerzel, ${items.length} in all` : open.label },
     read: read.length ? formatReadAt(new Date(panel.readAt)) : null };
 }
 

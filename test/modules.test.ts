@@ -8,6 +8,7 @@ import { buildModules, buildAnswers, humanDate, humanDay, ciStatus, MODULE_CAP, 
 import { toProjectStatus, type DemerzelPanel } from '../src/demerzel';
 import { STATUSES, STATUS_ORDER, worst, type StatusKey } from '../src/ui/states';
 import { stressSnapshot } from './support/stress';
+import { canonicalGeometry } from './support/geometry';
 import raw from '../fixtures/snapshot.json';
 import expected from '../fixtures/projections.json';
 import statusFixture from '../fixtures/demerzel-status.json';
@@ -272,6 +273,10 @@ test('AC3: Demerzel status: "N of M tasks need attention", "All M tasks ok", "St
   expect(tasks.map(t => [t[1], chips(t[2]!).map(c => `${c.key}|${c.shape}|${c.word}`)])).toEqual([
     ['TC-0007.2', ['harness|harness-blocked|Blocked']], ['TC-0007.4', ['harness|harness-idle|Idle']], ['TC-0007.5', ['harness|harness-lost|Lost']]]);
   expect(text(fixture.html)).toContain('TC-0007.2 Blocked radiant · claude-code · needs attention');
+  // A blocked task uses the same square as the Blocked status, in body text color.
+  const blockedTask = /<svg[^>]*data-shape="harness-blocked"[^>]*>([\s\S]*?)<\/svg>/.exec(tasks[0]![2]!)![1]!;
+  expect(canonicalGeometry(blockedTask)).toBe(canonicalGeometry(STATUSES.blocked.shape));
+  expect(text(fixture.html)).toContain('Open Demerzel, 7 in all');
   // The module status stays the worst of its items: the tasks need attention.
   const data = buildModules(buildOverview(snapshot, now, demerzel), now).find(m => m.id === 'demerzel')!;
   expect(data.status).toBe(worst(data.items.map(i => i.status)));

@@ -88,12 +88,13 @@ test('under grey, protanopia and deuteranopia the 5 statuses stay distinct by gl
 
 // Harness states of Demerzel tasks (issue #10 section 3): word plus glyph, and never
 // a status glyph reused with another meaning.
-test('eight harness states, each with a unique word and a glyph unlike every status glyph', () => {
+test('eight harness states, each with a unique word and glyph; Blocked shares the Blocked status square, the rest are unlike every status glyph', () => {
   expect(HARNESS_ORDER.map(k => HARNESS_WORDS[k])).toEqual(['Working', 'Blocked', 'Idle', 'Unknown', 'Lost', 'Launching', 'Interrupted', 'Launch failed']);
   const shapes = HARNESS_ORDER.map(k => canonicalGeometry(HARNESS_SHAPES[k]));
   expect(new Set(shapes).size).toBe(8);
+  expect(canonicalGeometry(HARNESS_SHAPES.blocked)).toBe(canonicalGeometry(STATUSES.blocked.shape));
   const taken = new Set(STATUS_ORDER.map(k => canonicalGeometry(STATUSES[k].shape)));
-  for (const [i, shape] of shapes.entries()) expect(taken.has(shape), HARNESS_ORDER[i]).toBe(false);
+  for (const [i, shape] of shapes.entries()) if (HARNESS_ORDER[i] !== 'blocked') expect(taken.has(shape), HARNESS_ORDER[i]).toBe(false);
 });
 
 test('under grey, protanopia and deuteranopia harness glyphs stay visible at 3:1 on every surface', () => {

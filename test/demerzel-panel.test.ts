@@ -85,7 +85,7 @@ test('AC1: the fixture envelope shows open tasks with a harness state word and g
     expect(row).toContain(`<span class="status__word">${HARNESS_WORDS[task.state]}</span>`);
     expect(text(row!)).toContain(`radiant · ${task.harness} · needs attention`);
   }
-  expect(text(block)).toContain('Open Demerzel on GitHub, 6 in all');
+  expect(text(block)).toContain('Open Demerzel, 6 in all');
   // Closed tasks are counted, not listed.
   expect(block).not.toContain('TC-0006.1');
 });

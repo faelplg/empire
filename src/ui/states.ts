@@ -38,8 +38,9 @@ export function statusGlyph(key: StatusKey): string {
 
 // Harness states from `demerzel status` (U7), in Demerzel's own words. Each Demerzel
 // task shows its state as a word plus one of these glyphs (issue #10, section 3).
-// They are agent states, not module statuses: body text color only, and shapes
-// unlike the five status glyphs.
+// They are agent states, not module statuses, so body text color only. Blocked
+// shares the square of the Blocked status (Cdo, PR #15 review); the other seven
+// shapes are unlike every status glyph.
 export type HarnessKey = 'working' | 'blocked' | 'idle' | 'unknown' | 'lost' | 'launching' | 'interrupted' | 'launch-failed';
 export const HARNESS_ORDER: HarnessKey[] = ['working', 'blocked', 'idle', 'unknown', 'lost', 'launching', 'interrupted', 'launch-failed'];
 export const HARNESS_TOKEN = '--ft-fg';
@@ -49,7 +50,7 @@ export const HARNESS_WORDS: Record<HarnessKey, string> = {
 };
 export const HARNESS_SHAPES: Record<HarnessKey, string> = {
   working: '<path d="M4 2 14 8 4 14z" fill="currentColor"/>',
-  blocked: '<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M4.5 8h7" fill="none" stroke="currentColor" stroke-width="2"/>',
+  blocked: SHAPES.blocked,
   idle: '<path d="M3.5 2.5h3v11h-3zM9.5 2.5h3v11h-3z" fill="currentColor"/>',
   unknown: '<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="8" cy="8" r="2" fill="currentColor"/>',
   lost: '<rect x="2.75" y="2.75" width="10.5" height="10.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 13 13 3" fill="none" stroke="currentColor" stroke-width="1.5"/>',
