@@ -93,6 +93,17 @@ test.each([
     title:'December milestone',reasons:[`milestone dueOn ${dueOn}: ${reason}`],
   }]);
 });
+test('Target wins a milestone deadline tie across items even when the first has no Target', () => {
+  const s = structuredClone(snapshot);
+  const milestone = {title:'December milestone',dueOn:'2026-12-16T00:00:00Z'};
+  s.items = [
+    {...s.items[0]!,id:'without-target',target:null,milestone},
+    {...s.items[0]!,id:'with-target',target:'2026-12-16',milestone},
+  ];
+  expect(milestonesAtRisk(s,new Date('2026-12-15T22:00-03:00'))).toMatchObject([{
+    title:'December milestone',targetDate:'2026-12-16',deadlineKind:'target',
+  }]);
+});
 test('date-only milestone deadlines use local end-of-day; non-midnight timestamps remain exact', () => {
   const s = structuredClone(snapshot); s.statusUpdates = [];
   s.items = [{...s.items[0]!,target:null,milestone:{title:'dated',dueOn:'2026-12-05'}}];

@@ -3,6 +3,7 @@ const DAY = 86_400_000;
 export const RISK_HORIZON_DAYS = 7;
 // Date-only and GitHub UTC-midnight deadlines expire at Sao Paulo end-of-day (UTC-3).
 // Other timestamps retain their exact instant.
+// UTC-midnight recognition is limited to GitHub's T00:00:00Z / .000Z / +00:00 format.
 export function deadlineTime(value: string): number {
   const calendarDate = /^(\d{4}-\d{2}-\d{2})(?:T00:00:00(?:\.0+)?(?:Z|\+00:00))?$/.exec(value)?.[1];
   return Date.parse(calendarDate ? `${calendarDate}T23:59:59.999-03:00` : value);
@@ -33,7 +34,7 @@ export function milestonesAtRisk(snapshot: Snapshot, now: Date) {
     const dates = group.items.flatMap(i => [
       { date: i.target, kind: 'target' as const }, { date: i.milestone?.dueOn ?? null, kind: 'dueOn' as const },
     ]).filter((d): d is { date: string; kind: 'target' | 'dueOn' } => d.date !== null)
-      .toSorted((a,b) => deadlineTime(a.date) - deadlineTime(b.date));
+      .toSorted((a,b) => deadlineTime(a.date) - deadlineTime(b.date) || Number(a.kind === 'dueOn') - Number(b.kind === 'dueOn'));
     const targetDate = dates[0]?.date ?? null;
     const deadlineKind = dates[0]?.kind ?? null;
     const reasons: string[] = [];
