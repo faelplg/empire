@@ -167,6 +167,10 @@ a {
   padding-top: var(--ft-space-3);
 }
 .module__top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ft-space-1) var(--ft-space-3); }
+/* With more than one column, the status badge always sits on its own line under the title. */
+@media (min-width: 40rem) {
+  .module__top { flex-direction: column; align-items: flex-start; }
+}
 .module__title { font-size: 1rem; font-weight: 600; line-height: 1.4; }
 .module__headline { font-family: var(--ft-font-display); font-size: 1.375rem; font-weight: var(--ft-weight-display-sub); line-height: 1.25; }
 .module__sub { color: var(--ft-fg-muted); font-size: 0.875rem; }

@@ -48,6 +48,16 @@ const ACTIVE = `(() => { const el = document.activeElement;
     outline: parseFloat(s.outlineWidth), style: s.outlineStyle, covered: !(hit && (hit === el || el.contains(hit))) };
 })()`;
 
+// Status badge placement in the module header: on its own line under the title when
+// the grid has more than one column, on the right of the title on the same row with one.
+const BADGES = `(() => [...document.querySelectorAll('.module')].map(m => {
+  const t = m.querySelector('.module__title').getBoundingClientRect();
+  const c = m.querySelector('.module__top > .status').getBoundingClientRect();
+  return { name: m.querySelector('.module__title').innerText, titleBottom: t.bottom, titleTop: t.top, titleRight: t.right,
+    chipTop: c.top, chipBottom: c.bottom, chipLeft: c.left };
+}))()`;
+interface Badge { name: string; titleBottom: number; titleTop: number; titleRight: number; chipTop: number; chipBottom: number; chipLeft: number }
+
 interface Focus { index: number; label: string; top: number; bottom: number; left: number; right: number; w: number; h: number; outline: number; style: string; covered: boolean }
 // Column-aware reading order: the next control is on the same row and to the right,
 // further down, or at the top of a column to the right of the previous control.
@@ -119,6 +129,13 @@ async function audit(name: string, snapshot: Snapshot, sample: boolean) {
       report(size.scroll <= size.inner, `${tag} AC9 ${width}x${height} no horizontal scroll`, `scrollWidth ${size.scroll}, innerWidth ${size.inner}`);
       const expected = width >= 1240 ? 5 : width >= 640 ? 3 : 1;
       report(size.cols === expected, `${tag} ${width}x${height} module grid has ${expected} column(s)`, `${size.cols}`);
+      const badges = await page.evaluate<Badge[]>(BADGES);
+      const stacked = expected > 1;
+      const wrong = badges.filter(b => stacked ? b.chipTop < b.titleBottom - 0.5
+        : !(b.chipLeft >= b.titleRight - 0.5 && b.chipTop < b.titleBottom && b.chipBottom > b.titleTop));
+      report(badges.length > 0 && wrong.length === 0,
+        `${tag} ${width}x${height} module status badge ${stacked ? 'on its own line under the title' : 'right of the title on the same row'}`,
+        wrong.map(b => `${b.name}: title ${Math.round(b.titleTop)}-${Math.round(b.titleBottom)} right ${Math.round(b.titleRight)}, chip top ${Math.round(b.chipTop)} left ${Math.round(b.chipLeft)}`).join('; ') || `${badges.length} cards`);
       const overlaps = findOverlaps(await page.evaluate<SiblingGroup[]>(COLLECT_SIBLINGS));
       report(overlaps.length === 0, `${tag} ${width}x${height} no overlapping sibling blocks, positioned included`, overlaps.slice(0, 5).join('; '));
       const small = (await page.evaluate<{ name: string; w: number; h: number }[]>(TARGETS)).filter(t => t.w < 24 || t.h < 24);
