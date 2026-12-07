@@ -12,7 +12,8 @@ import {
 import { buildOverview } from '../src/overview';
 import { parseSnapshot } from '../src/snapshot';
 import { renderOverviewPage } from '../src/ui/render';
-import { HARNESS_WORDS } from '../src/ui/states';
+import { HARNESS_WORDS, HARNESS_ORDER, harnessGlyph } from '../src/ui/states';
+import { harnessChip } from '../src/ui/render';
 import { createHandler } from '../src/server';
 import raw from '../fixtures/snapshot.json';
 import statusFixture from '../fixtures/demerzel-status.json';
@@ -79,9 +80,10 @@ test('AC1: the fixture envelope shows open tasks with a harness state word and g
   expect(rows.map(r => r[1])).toEqual(['TC-0007.2', 'TC-0007.4', 'TC-0007.5']);
   for (const [, id, row] of rows) {
     const task = status.tasks.find(t => t.id === id)!;
-    expect(row).toContain('data-shape="attention"');
-    expect(row).toContain('<span class="status__word">Needs you</span>');
-    expect(text(row!)).toContain(`radiant · ${task.harness} · ${HARNESS_WORDS[task.state]}`);
+    // Each task's own harness state, as a word plus its glyph.
+    expect(row).toContain(`data-shape="harness-${task.state}"`);
+    expect(row).toContain(`<span class="status__word">${HARNESS_WORDS[task.state]}</span>`);
+    expect(text(row!)).toContain(`radiant · ${task.harness} · needs attention`);
   }
   expect(text(block)).toContain('Open Demerzel on GitHub, 6 in all');
   // Closed tasks are counted, not listed.
@@ -544,6 +546,16 @@ test('AC3: the guard fails when a forbidden write, spawn or network call is inje
     "Bun.$`demerzel close U1`;",
   ];
   for (const line of injected) expect(sideEffectViolations(`${U7_SOURCE}\n${line}\n`).length, line).toBeGreaterThan(0);
+});
+
+test('AC5: each harness state chip is a visible word plus a hidden glyph, never color alone', () => {
+  for (const key of HARNESS_ORDER) {
+    const chip = harnessChip(key);
+    expect(chip).toContain(`<span class="status__word">${HARNESS_WORDS[key]}</span>`);
+    expect(harnessGlyph(key)).toMatch(/<svg[^>]*aria-hidden="true"[^>]*focusable="false"/);
+    expect(chip).toContain('class="status status--harness"');
+    expect(chip).not.toMatch(/visually-hidden|sr-only/);
+  }
 });
 
 test('AC3: the Demerzel module reaches no task or harness: its only link is the open-in-source link', () => {

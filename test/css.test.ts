@@ -135,7 +135,8 @@ test('colors come only from custom properties; the layout stylesheet has no lite
 });
 
 test('each status glyph takes its color from the token its contrast is tested with', async () => {
-  const { STATUSES, STATUS_ORDER } = await import('../src/ui/states');
+  const { STATUSES, STATUS_ORDER, HARNESS_TOKEN } = await import('../src/ui/states');
+  expect(rules.filter(r => r.selectors.includes('.status--harness .glyph')).map(r => r.decls.get('color')).at(-1)).toBe(`var(${HARNESS_TOKEN})`);
   for (const key of STATUS_ORDER) {
     const color = rules.filter(r => r.selectors.includes(`.status--${key} .glyph`)).map(r => r.decls.get('color')).at(-1);
     expect(color, key).toBe(`var(${STATUSES[key].token})`);

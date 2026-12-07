@@ -11,11 +11,12 @@ import type { buildOverview } from './overview';
 import { formatReadAt } from './overview';
 import type { DemerzelPanel, DemerzelTask, ProjectStatus } from './demerzel';
 import { deadlineTime, STUCK_DAYS } from './projections';
-import { rank, worst, HARNESS_WORDS, type StatusKey } from './ui/states';
+import { rank, worst, type StatusKey, type HarnessKey } from './ui/states';
 
 export type Overview = ReturnType<typeof buildOverview>;
 export const MODULE_CAP = 3;
-export interface ModuleItem { label: string; url: string | null; meta: string; status: StatusKey }
+// state: a Demerzel task's own harness state, shown as its word and glyph in place of the status chip.
+export interface ModuleItem { label: string; url: string | null; meta: string; status: StatusKey; state?: HarnessKey }
 export interface Module {
   id: string; title: string; status: StatusKey; headline: string; sub: string | null;
   items: ModuleItem[]; open: { url: string; label: string }; read: string | null;
@@ -175,8 +176,8 @@ function demerzel(panel: DemerzelPanel | null, owner: string | null): Module | n
   const unread = panel.projects.filter((p): p is Exclude<ProjectStatus, { outcome: 'read' }> => p.outcome !== 'read');
   const tasks = read.flatMap(p => p.tasks.map(t => ({ ...t, repository: p.repository })));
   const attention = tasks.filter(t => t.attention);
-  const task = (t: DemerzelTask & { repository: string }): ModuleItem => ({ label: t.id, url: null, status: 'attention',
-    meta: `${shortName(t.repository)} · ${t.harness} · ${HARNESS_WORDS[t.state]}` });
+  const task = (t: DemerzelTask & { repository: string }): ModuleItem => ({ label: t.id, url: null, status: 'attention', state: t.state,
+    meta: `${shortName(t.repository)} · ${t.harness} · needs attention` });
   const items = [...attention.map(task),
     ...unread.map(p => ({ label: shortName(p.repository), url: null, status: 'nodata' as const,
       meta: `not read: ${NOT_READ[p.outcome]}${p.outcome === 'refused' ? ` (${p.refusal})` : ''}` }))];

@@ -1,7 +1,7 @@
 // Meaning is never color alone (WCAG 1.4.1; issue #10 AC8): five module statuses,
 // each a unique glyph plus a fixed word from the section 3 table.
 import { test, expect } from 'bun:test';
-import { STATUSES, STATUS_ORDER, statusGlyph, worst } from '../src/ui/states';
+import { STATUSES, STATUS_ORDER, HARNESS_ORDER, HARNESS_SHAPES, HARNESS_WORDS, HARNESS_TOKEN, statusGlyph, worst } from '../src/ui/states';
 import { canonicalGeometry } from './support/geometry';
 import { statusChip } from '../src/ui/render';
 import { readTokens, token, rgb, toLinear, fromLinear, contrast, type RGB, type Theme } from './support/color';
@@ -84,4 +84,21 @@ test('under grey, protanopia and deuteranopia the 5 statuses stay distinct by gl
   }
   // Informational: color alone may collapse under simulation; glyph and word do not.
   console.log(`Status colors under simulation, minimum pairwise CIE76 distance: ${report.join('; ')}`);
+});
+
+// Harness states of Demerzel tasks (issue #10 section 3): word plus glyph, and never
+// a status glyph reused with another meaning.
+test('eight harness states, each with a unique word and a glyph unlike every status glyph', () => {
+  expect(HARNESS_ORDER.map(k => HARNESS_WORDS[k])).toEqual(['Working', 'Blocked', 'Idle', 'Unknown', 'Lost', 'Launching', 'Interrupted', 'Launch failed']);
+  const shapes = HARNESS_ORDER.map(k => canonicalGeometry(HARNESS_SHAPES[k]));
+  expect(new Set(shapes).size).toBe(8);
+  const taken = new Set(STATUS_ORDER.map(k => canonicalGeometry(STATUSES[k].shape)));
+  for (const [i, shape] of shapes.entries()) expect(taken.has(shape), HARNESS_ORDER[i]).toBe(false);
+});
+
+test('under grey, protanopia and deuteranopia harness glyphs stay visible at 3:1 on every surface', () => {
+  for (const theme of ['light', 'dark'] as Theme[]) for (const matrix of Object.values(MATRICES)) {
+    const color = simulate(rgb(token(tokens, HARNESS_TOKEN, theme)), matrix);
+    for (const surface of SURFACES) expect(contrast(color, simulate(rgb(token(tokens, surface, theme)), matrix))).toBeGreaterThanOrEqual(3);
+  }
 });

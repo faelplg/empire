@@ -4,7 +4,7 @@
 // temporary here, see docs/adr/0001-temporary-overview-components.md.
 import { BOARD_URL, type buildOverview } from '../overview';
 import { buildModules, buildAnswers, failedModules, type Module, type ModuleItem, type Answer } from '../modules';
-import { STATUSES, statusGlyph, type StatusKey } from './states';
+import { STATUSES, HARNESS_WORDS, statusGlyph, harnessGlyph, type StatusKey, type HarnessKey } from './states';
 
 export type Overview = ReturnType<typeof buildOverview>;
 export interface ExitLink { label: string; url: string }
@@ -34,6 +34,11 @@ function link(url: string | null | undefined, text: string, className = ''): str
 // Status chip: always the glyph and the word; color is reinforcement only.
 export function statusChip(key: StatusKey): string {
   return `<span class="status status--${key}">${statusGlyph(key)}<span class="status__word">${STATUSES[key].word}</span></span>`;
+}
+
+// A Demerzel task's harness state: its glyph and Demerzel's word, in body text color.
+export function harnessChip(key: HarnessKey): string {
+  return `<span class="status status--harness">${harnessGlyph(key)}<span class="status__word">${HARNESS_WORDS[key]}</span></span>`;
 }
 
 function document(body: string, title = TITLE): string {
@@ -74,7 +79,7 @@ function answer(a: Answer, index: number): string {
 
 function item(i: ModuleItem): string {
   return `<li class="module__item">${link(i.url, i.label, 'module__label')}
-<p class="module__meta">${statusChip(i.status)} <span>${escapeHtml(i.meta)}</span></p></li>`;
+<p class="module__meta">${i.state ? harnessChip(i.state) : statusChip(i.status)} <span>${escapeHtml(i.meta)}</span></p></li>`;
 }
 
 export function moduleCard(m: Module): string {

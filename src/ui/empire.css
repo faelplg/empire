@@ -140,6 +140,8 @@ a {
 .status--risk .glyph { color: var(--empire-state-risk); }
 .status--nodata .glyph { color: var(--ft-fg-muted); }
 .status--ok .glyph { color: var(--empire-state-done); }
+/* Harness states of Demerzel tasks: agent states, body text color only. */
+.status--harness .glyph { color: var(--ft-fg); }
 
 /* Module grid: 5 columns from 1240px, 3 from 640px, 1 below. */
 .modules {

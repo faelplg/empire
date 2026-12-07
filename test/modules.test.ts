@@ -25,7 +25,7 @@ const render = (s: Snapshot, panel: DemerzelPanel | null = demerzel, at = now) =
 interface Card { id: string; status: string; html: string }
 const cards = (html: string): Card[] => [...html.matchAll(/<section class="module module--(\w+)" id="module-(\w+)"[\s\S]*?<\/section>/g)]
   .map(m => ({ status: m[1]!, id: m[2]!, html: m[0] }));
-const chips = (html: string) => [...html.matchAll(/<span class="status status--(\w+)"><svg[^>]*aria-hidden="true"[^>]*data-shape="(\w+)"[\s\S]*?<\/svg><span class="status__word">([^<]+)<\/span><\/span>/g)]
+const chips = (html: string) => [...html.matchAll(/<span class="status status--(\w+)"><svg[^>]*aria-hidden="true"[^>]*data-shape="([\w-]+)"[\s\S]*?<\/svg><span class="status__word">([^<]+)<\/span><\/span>/g)]
   .map(m => ({ key: m[1]!, shape: m[2]!, word: m[3]! }));
 const links = (html: string) => [...html.matchAll(/<a[^>]*href="([^"]+)"[^>]*>([^<]*)<\/a>/g)].map(m => ({ href: m[1]!, text: m[2]! }));
 
@@ -53,9 +53,10 @@ function contract(card: Card, label: string) {
     expect(item.split('class="module__meta"').length - 1, where).toBe(1);
     expect(chips(item), where).toHaveLength(1);
   }
-  // Module status is the worst of its items (Delivery risk may add the project's own status).
+  // Module status is the worst of its items (Delivery risk may add the project's own status;
+  // Demerzel task chips show the harness state, so that module is checked on its data below).
   const itemStatuses = items.map(i => chips(i)[0]!.key as StatusKey);
-  if (items.length && card.id !== 'risk') expect(card.status, where).toBe(worst(itemStatuses));
+  if (items.length && card.id !== 'risk' && card.id !== 'demerzel') expect(card.status, where).toBe(worst(itemStatuses));
   const open = /<p class="module__open">([\s\S]*?)<\/p>/.exec(card.html)![1]!;
   expect(links(open), where).toHaveLength(1);
   expect(card.html.split('class="module__open"').length - 1, where).toBe(1);
@@ -258,7 +259,15 @@ test('AC3: Demerzel status: "N of M tasks need attention", "All M tasks ok", "St
   expect(fixture.status).toBe('attention');
   expect(text(fixture.html)).toContain('6 of 9 tasks need attention');
   expect(text(fixture.html)).toContain('1 of 2 projects not read.');
-  expect(text(fixture.html)).toContain('TC-0007.2 Needs you radiant · claude-code · Blocked');
+  // Each task shows its own harness state as a word plus its glyph, not one shared Needs-you chip.
+  const tasks = [...fixture.html.matchAll(/<li class="module__item"><span class="module__label">(TC-[\d.]+)<\/span>([\s\S]*?)<\/li>/g)];
+  expect(tasks.map(t => [t[1], chips(t[2]!).map(c => `${c.key}|${c.shape}|${c.word}`)])).toEqual([
+    ['TC-0007.2', ['harness|harness-blocked|Blocked']], ['TC-0007.4', ['harness|harness-idle|Idle']], ['TC-0007.5', ['harness|harness-lost|Lost']]]);
+  expect(text(fixture.html)).toContain('TC-0007.2 Blocked radiant · claude-code · needs attention');
+  // The module status stays the worst of its items: the tasks need attention.
+  const data = buildModules(buildOverview(snapshot, now, demerzel), now).find(m => m.id === 'demerzel')!;
+  expect(data.status).toBe(worst(data.items.map(i => i.status)));
+  expect(data.items.map(i => [i.status, i.state])).toEqual([['attention', 'blocked'], ['attention', 'idle'], ['attention', 'lost']]);
   const quiet = { ...statusFixture, tasks: statusFixture.tasks.filter(t => t.id === 'TC-0007.1') };
   const ok = card({ kind: 'read', readAt: now.toISOString(), projects: [toProjectStatus('faelplg/radiant', { kind: 'exited', code: 0, stdout: JSON.stringify(quiet) })] })!;
   expect(ok.status).toBe('ok');
