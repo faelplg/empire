@@ -43,7 +43,9 @@ checkout the way Demerzel keys it), Empire runs
 use another binary). At most four commands run at once, the whole read has a
 3 second budget, and Empire reads at most 1 MB of each command's output. A
 command past either limit is killed with its process group before the page
-renders. This runs with each snapshot
+renders. If the read as a whole is still running past its deadline, Empire
+aborts it, which stops its commands, and starts no new Demerzel read while an
+earlier one is still running. This runs with each snapshot
 read, so Refresh rereads it too. The panel lists the open tasks, those needing
 attention first, each with its harness state as a word and a glyph (Working,
 Blocked, Idle, Unknown, Lost, Launching, Interrupted, Launch failed) and

@@ -2,12 +2,12 @@
 // Only fixtures and throwaway local scripts run here: no Demerzel, no herdr.
 import { test, expect, afterAll } from 'bun:test';
 import { createHash } from 'node:crypto';
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   STATUS_ARGS, DEMERZEL_TIMEOUT_MS, MAX_STATUS_BYTES, MAX_CONCURRENT_READS, demerzelConfig, readDemerzel, registryFor, mainCheckout, spawnStatus, toProjectStatus, parseEnvelope,
-  type DemerzelConfig, type DemerzelPanel, type Spawn, type RunResult,
+  type DemerzelConfig, type DemerzelPanel, type DemerzelSource, type Spawn, type RunResult,
 } from '../src/demerzel';
 import { buildOverview } from '../src/overview';
 import { parseSnapshot } from '../src/snapshot';
@@ -299,6 +299,92 @@ test('AC2: through the server, every Demerzel failure still serves the full over
     expect(projections.waitingOnRafael.n).toBe(2);
     expect(projections.demerzel.kind).toMatch(/^(no-registry|unavailable|read)$/);
   }
+});
+
+async function until(check: () => boolean) {
+  for (let i = 0; i < 200 && !check(); i++) await Bun.sleep(10);
+  return check();
+}
+
+test('AC2: aborting the signal stops a running command, reaps its process group, and starts none after', async () => {
+  const pids = join(root, 'aborted.pids');
+  const hung = script('abortable-demerzel', `sleep 30 &\necho "$$ $!" > '${pids}'\nwait`);
+  const controller = new AbortController();
+  const run = spawnStatus([hung, ...STATUS_ARGS], { ...limits(10_000), signal: controller.signal });
+  expect(await until(() => existsSync(pids) && pidsIn(pids).length === 2)).toBe(true);
+  const started = Date.now();
+  controller.abort();
+  expect(await run).toEqual({ kind: 'timeout' });
+  expect(Date.now() - started).toBeLessThan(2000);
+  expect(await gone(pidsIn(pids))).toBe(true);
+  // Already aborted: nothing is started at all.
+  const marker = join(root, 'never-started');
+  const marking = script('marking-demerzel', `touch '${marker}'`);
+  expect(await spawnStatus([marking, ...STATUS_ARGS], { ...limits(1000), signal: controller.signal })).toEqual({ kind: 'timeout' });
+  await Bun.sleep(100);
+  expect(existsSync(marker)).toBe(false);
+});
+
+test('AC2: an aborted readDemerzel stops its running commands and starts no queued one', async () => {
+  const repos = Array.from({ length: 9 }, (_, i) => `queued${i}`);
+  const config = layout('aborted-read', { repos });
+  const controller = new AbortController(); const signals: (AbortSignal | undefined)[] = [];
+  const spawn: Spawn = (_argv, { signal }) => new Promise(resolve => {
+    signals.push(signal);
+    signal?.addEventListener('abort', () => resolve({ kind: 'timeout' }), { once: true });
+  });
+  const read = readDemerzel(repos.map(r => `faelplg/${r}`), config, spawn, () => now, controller.signal);
+  expect(await until(() => signals.length === 4)).toBe(true);
+  controller.abort();
+  const panel = await read;
+  expect(signals.length).toBe(4);
+  for (const signal of signals) expect(signal).toBe(controller.signal);
+  expect(panel.kind === 'read' && panel.projects.map(p => p.outcome)).toEqual(Array(9).fill('timeout'));
+});
+
+test('AC2: past the server deadline the read is aborted and its commands are reaped before the page returns', async () => {
+  const config = layout('server-abort');
+  const pids = join(root, 'server-abort.pids');
+  const hung = script('server-hung-demerzel', `sleep 30 &\necho "$$ $!" > '${pids}'\nwait`);
+  const board = { ...snapshot, ci: [...snapshot.ci, { ...snapshot.ci[0]!, repository: 'faelplg/radiant' }] };
+  let settled = false; let aborted = false;
+  const source: DemerzelSource = (repositories, signal) => {
+    signal.addEventListener('abort', () => { aborted = true; }, { once: true });
+    return readDemerzel(repositories, { ...config, bin: hung, timeoutMs: 30_000 }, spawnStatus, () => now, signal).finally(() => { settled = true; });
+  };
+  const handle = createHandler(async () => board, () => now, { demerzel: source, demerzelDeadlineMs: 500 });
+  const started = Date.now();
+  const response = await handle(new Request('http://127.0.0.1/'));
+  expect(response.status).toBe(200);
+  expect(Date.now() - started).toBeLessThan(3000);
+  expect(text(blockOf(await response.text()))).toContain('Demerzel status could not be read, so no task is shown.');
+  // The abandoned read was stopped, not left running: it settled before the page returned.
+  expect(aborted).toBe(true);
+  expect(settled).toBe(true);
+  expect(await gone(pidsIn(pids))).toBe(true);
+});
+
+test('AC2: a read that ignores its abort blocks new reads until it ends, so reads never pile up', async () => {
+  let calls = 0; let signal: AbortSignal | undefined; let finish: (panel: DemerzelPanel) => void = () => {};
+  const stuck: DemerzelSource = (_repositories, s) => { calls++; signal = s; return new Promise(resolve => { finish = resolve; }); };
+  const handle = createHandler(async () => snapshot, () => now, { demerzel: stuck, demerzelDeadlineMs: 100, demerzelGraceMs: 100 });
+  const started = Date.now();
+  expect((await handle(new Request('http://127.0.0.1/'))).status).toBe(200);
+  expect(Date.now() - started).toBeLessThan(1000);
+  expect(calls).toBe(1);
+  expect(signal?.aborted).toBe(true);
+  // Refreshes while it still runs do not start another read.
+  for (let i = 0; i < 3; i++) {
+    const page = await (await handle(new Request('http://127.0.0.1/?refresh=1'))).text();
+    expect(text(blockOf(page))).toContain('Demerzel status could not be read');
+  }
+  expect(calls).toBe(1);
+  // Once it ends, the next refresh reads again.
+  finish({ kind: 'no-registry' });
+  await Bun.sleep(0);
+  const after = await (await handle(new Request('http://127.0.0.1/?refresh=1'))).text();
+  expect(calls).toBe(2);
+  expect(text(blockOf(after))).toContain('Demerzel status could not be read');
 });
 
 test('AC2: a Demerzel read failure never fails the snapshot, and refresh reads Demerzel again', async () => {

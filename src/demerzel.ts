@@ -42,7 +42,8 @@ export type DemerzelPanel =
   | { kind: 'read'; readAt: string; projects: ProjectStatus[] };
 
 export type RunResult = { kind: 'exited'; code: number | null; stdout: string } | { kind: 'missing' } | { kind: 'timeout' } | { kind: 'too-large' } | { kind: 'failed' };
-export type Spawn = (argv: string[], options: { cwd: string; timeoutMs: number; maxBytes: number }) => Promise<RunResult>;
+// signal: when aborted, the command is stopped (or never started) as on a timeout.
+export type Spawn = (argv: string[], options: { cwd: string; timeoutMs: number; maxBytes: number; signal?: AbortSignal }) => Promise<RunResult>;
 
 export interface DemerzelConfig {
   // Demerzel's state root: $XDG_STATE_HOME/demerzel, else ~/.local/state/demerzel.
@@ -164,9 +165,10 @@ const REPOSITORY = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 // Reads the status of every board repository that has a Demerzel registry, at
 // most MAX_CONCURRENT_READS at a time. The timeout bounds each command and the
 // whole read: a project whose turn comes after it is reported as a timeout
-// without starting anything. Never throws.
+// without starting anything. An aborted signal does the same at once: running
+// commands are stopped and reaped, and no new one starts. Never throws.
 export async function readDemerzel(repositories: string[], config: DemerzelConfig | null, spawn: Spawn = spawnStatus,
-  clock: () => Date = () => new Date()): Promise<DemerzelPanel> {
+  clock: () => Date = () => new Date(), signal?: AbortSignal): Promise<DemerzelPanel> {
   try {
     if (!config) return { kind: 'no-registry' };
     const found = [...new Set(repositories)].toSorted().flatMap(repository => {
@@ -182,8 +184,8 @@ export async function readDemerzel(repositories: string[], config: DemerzelConfi
       while (next < found.length) {
         const index = next++; const { repository, checkout } = found[index]!;
         const left = deadline - Date.now();
-        const result: RunResult = left <= 0 ? { kind: 'timeout' }
-          : await spawn([config.bin, ...STATUS_ARGS], { cwd: checkout, timeoutMs: Math.min(config.timeoutMs, left), maxBytes: config.maxBytes })
+        const result: RunResult = left <= 0 || signal?.aborted ? { kind: 'timeout' }
+          : await spawn([config.bin, ...STATUS_ARGS], { cwd: checkout, timeoutMs: Math.min(config.timeoutMs, left), maxBytes: config.maxBytes, signal })
             .catch((): RunResult => ({ kind: 'failed' }));
         projects[index] = toProjectStatus(repository, result);
       }
@@ -216,9 +218,10 @@ async function readLimited(reader: ReadableStreamDefaultReader<Uint8Array>, maxB
 // The one process Empire starts for Demerzel: no stdin, stderr dropped, in its own
 // process group. Unless it exits on its own with complete output within the
 // timeout and the byte limit, the whole group is killed, the output read is
-// cancelled and the child is reaped before this returns. A missing binary is
-// reported, not thrown.
-export const spawnStatus: Spawn = async (argv, { cwd, timeoutMs, maxBytes }) => {
+// cancelled and the child is reaped before this returns. An aborted signal ends it
+// the same way as the timeout. A missing binary is reported, not thrown.
+export const spawnStatus: Spawn = async (argv, { cwd, timeoutMs, maxBytes, signal }) => {
+  if (signal?.aborted) return { kind: 'timeout' };
   let child: ReturnType<typeof Bun.spawn<'ignore', 'pipe', 'ignore'>>;
   try {
     child = Bun.spawn(argv, { cwd, stdin: 'ignore', stdout: 'pipe', stderr: 'ignore', detached: true });
@@ -226,8 +229,12 @@ export const spawnStatus: Spawn = async (argv, { cwd, timeoutMs, maxBytes }) => 
     return (error as { code?: string }).code === 'ENOENT' ? { kind: 'missing' } : { kind: 'failed' };
   }
   const reader = child.stdout.getReader();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<RunResult>(resolve => { timer = setTimeout(() => resolve({ kind: 'timeout' }), timeoutMs); });
+  let timer: ReturnType<typeof setTimeout> | undefined; let onAbort: (() => void) | undefined;
+  const timeout = new Promise<RunResult>(resolve => {
+    timer = setTimeout(() => resolve({ kind: 'timeout' }), timeoutMs);
+    onAbort = () => resolve({ kind: 'timeout' });
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
   const run = (async (): Promise<RunResult> => {
     const output = await readLimited(reader, maxBytes);
     if (typeof output === 'string') return { kind: output };
@@ -237,7 +244,7 @@ export const spawnStatus: Spawn = async (argv, { cwd, timeoutMs, maxBytes }) => 
   try {
     result = await Promise.race([run, timeout]);
   } finally {
-    clearTimeout(timer);
+    clearTimeout(timer); signal?.removeEventListener('abort', onAbort!);
     if (result.kind !== 'exited') await stop(child, reader);
   }
   return result;
@@ -250,5 +257,6 @@ async function stop(child: { pid: number; exited: Promise<number>; kill: (signal
   await child.exited.catch(() => {});
 }
 
-export type DemerzelSource = (repositories: string[]) => Promise<DemerzelPanel>;
-export const liveDemerzel: DemerzelSource = repositories => readDemerzel(repositories, demerzelConfig());
+// The server aborts the signal when the read is past its deadline.
+export type DemerzelSource = (repositories: string[], signal: AbortSignal) => Promise<DemerzelPanel>;
+export const liveDemerzel: DemerzelSource = (repositories, signal) => readDemerzel(repositories, demerzelConfig(), spawnStatus, undefined, signal);

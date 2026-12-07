@@ -19,27 +19,44 @@ const SNAPSHOT_ROUTES = ['/', '/api/snapshot', '/api/projections', '/api/refresh
 // The overview page runs no script; this policy also blocks any injected one.
 const HTML_POLICY = "default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 // The Demerzel panel (U7) is read with the snapshot, after it, and only when a
-// source is given. It is bounded by its own short timeout and never throws, so a
-// missing or failing Demerzel never fails the snapshot or the page.
-// The deadline also covers the source as a whole, beyond each command's own timeout.
+// source is given. It never throws, so a missing or failing Demerzel never fails
+// the snapshot or the page. The deadline covers the source as a whole, beyond
+// each command's own timeout: past it the read is aborted, which stops and
+// reaps its commands, and the page waits at most the grace period for that.
 export const DEMERZEL_DEADLINE_MS = DEMERZEL_TIMEOUT_MS + 1_000;
-async function readDemerzelSafely(source: DemerzelSource | undefined, snapshot: Snapshot, deadlineMs: number): Promise<DemerzelPanel | null> {
-  if (!source) return null;
+export const DEMERZEL_GRACE_MS = 1_000;
+const UNAVAILABLE: DemerzelPanel = { kind: 'unavailable' };
+const settleWithin = <T>(promise: Promise<T>, ms: number, fallback: T) => {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<DemerzelPanel>(resolve => { timer = setTimeout(() => resolve({ kind: 'unavailable' }), deadlineMs); });
-  try {
-    return await Promise.race([source(snapshot.ci.map(c => c.repository)), late]);
-  } catch {
-    return { kind: 'unavailable' };
-  } finally { clearTimeout(timer); }
-}
+  return Promise.race([promise, new Promise<T>(resolve => { timer = setTimeout(() => resolve(fallback), ms); })]).finally(() => clearTimeout(timer));
+};
 export function createHandler(load: () => Promise<Snapshot> = collectSnapshot, clock: () => Date = () => new Date(),
-  ui: { sample?: boolean; demerzel?: DemerzelSource; demerzelDeadlineMs?: number } = {}) {
+  ui: { sample?: boolean; demerzel?: DemerzelSource; demerzelDeadlineMs?: number; demerzelGraceMs?: number } = {}) {
   let cached: Snapshot | undefined; let demerzel: DemerzelPanel | null = null; let pending: Promise<Snapshot> | undefined;
+  // A Demerzel read that ignored its abort and is still running. While it runs,
+  // no new read starts, so abandoned reads can never pile up.
+  let running: Promise<unknown> | undefined;
+  async function readDemerzelSafely(snapshot: Snapshot): Promise<DemerzelPanel | null> {
+    const source = ui.demerzel;
+    if (!source) return null;
+    if (running) return UNAVAILABLE;
+    const controller = new AbortController();
+    let read: Promise<DemerzelPanel>;
+    try { read = source(snapshot.ci.map(c => c.repository), controller.signal).catch(() => UNAVAILABLE); }
+    catch { return UNAVAILABLE; }
+    const tracked: Promise<unknown> = read.finally(() => { if (running === tracked) running = undefined; });
+    running = tracked;
+    const LATE = Symbol('late');
+    const first = await settleWithin<DemerzelPanel | typeof LATE>(read, ui.demerzelDeadlineMs ?? DEMERZEL_DEADLINE_MS, LATE);
+    if (first !== LATE) return first;
+    controller.abort();
+    await settleWithin(read, ui.demerzelGraceMs ?? DEMERZEL_GRACE_MS, UNAVAILABLE);
+    return UNAVAILABLE;
+  }
   async function refresh() {
     if (!pending) pending = (async () => {
       const snapshot = parseSnapshot(await load());
-      const panel = await readDemerzelSafely(ui.demerzel, snapshot, ui.demerzelDeadlineMs ?? DEMERZEL_DEADLINE_MS);
+      const panel = await readDemerzelSafely(snapshot);
       cached = snapshot; demerzel = panel; return snapshot;
     })().finally(() => { pending = undefined; });
     return pending;
