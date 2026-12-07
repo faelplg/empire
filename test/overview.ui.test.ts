@@ -68,7 +68,7 @@ test('band is the first landmark and milestones at risk come before the columns'
   expect(text(milestone)).toContain('radiant v1.0');
   // Fixture: Target 2026-12-11 (end of day, Sao Paulo) and dueOn 2026-12-11T00:00Z; the dueOn is earlier.
   const facts = text(/<p class="milestone__facts">[\s\S]*?<\/p>/.exec(milestone)![0]);
-  expect(facts).toContain('dueOn 2026-12-11');
+  expect(facts).toContain('Target 2026-12-11');
   expect(facts).not.toContain('Target');
   expect(text(milestone)).toContain('At risk');
   expect(milestone).toContain('data-shape="risk"');

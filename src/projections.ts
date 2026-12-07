@@ -1,10 +1,11 @@
 import type { Snapshot, BoardItem } from './snapshot';
 const DAY = 86_400_000;
 export const RISK_HORIZON_DAYS = 7;
-// Date-only deadlines expire at 23:59:59.999 in Sao Paulo (UTC-3, no DST).
-// Full timestamps retain the exact instant supplied by GitHub.
+// Date-only and GitHub UTC-midnight deadlines expire at Sao Paulo end-of-day (UTC-3).
+// Other timestamps retain their exact instant.
 export function deadlineTime(value: string): number {
-  return Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T23:59:59.999-03:00` : value);
+  const calendarDate = /^(\d{4}-\d{2}-\d{2})(?:T00:00:00(?:\.0+)?(?:Z|\+00:00))?$/.exec(value)?.[1];
+  return Date.parse(calendarDate ? `${calendarDate}T23:59:59.999-03:00` : value);
 }
 export function currentWave(snapshot: Snapshot) {
   const open = snapshot.items.filter(i => i.state === 'OPEN');
