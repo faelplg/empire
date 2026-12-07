@@ -1,5 +1,7 @@
 # Empire redesign: proposal (Cdo, 2026-12-07)
 
+> **Note:** this is the original proposal, kept for history. It describes a superseded mockup (dark answer strip, paper sections, 4/2 columns, example modules). v0.1 ships per issue #10 "Scope v0.1": everything on the current surface with the current tokens, a 5/3/1-column module grid at 1240/640 px, five live modules and no example modules. The Longward identity work (tokens, fonts, state colors, design-system components) is issue #12.
+
 Status: proposal and disposable mockup only. No repo touched, no issue, no PR. Evidence labels: **measured** = a script ran today; **inferred** = reasoned; **guess** = judgement.
 Trigger: Rafael, 2026-12-07: "muito poluído", most of it is more comfortable on the board, Empire must grow with other monitoring/observability/management modules, visual identity is very bad, apply the Longward design system.
 My own miss: I approved PR #8 on accessibility and never asked whether the page served the job.

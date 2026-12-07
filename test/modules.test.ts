@@ -4,7 +4,7 @@ import { test, expect } from 'bun:test';
 import { buildOverview, BOARD_URL } from '../src/overview';
 import { parseSnapshot, type Snapshot } from '../src/snapshot';
 import { renderOverviewPage, renderErrorPage } from '../src/ui/render';
-import { buildModules, buildAnswers, humanDate, humanDay, ciStatus, MODULE_CAP } from '../src/modules';
+import { buildModules, buildAnswers, humanDate, humanDay, ciStatus, MODULE_CAP, REGISTRATION_ORDER } from '../src/modules';
 import { toProjectStatus, type DemerzelPanel } from '../src/demerzel';
 import { STATUSES, STATUS_ORDER, worst, type StatusKey } from '../src/ui/states';
 import { stressSnapshot } from './support/stress';
@@ -182,7 +182,15 @@ test('AC3: priority order is attention, blocked, risk, nodata, ok; ties keep reg
   expect(cards(render(snapshot)).map(c => `${c.id}:${c.status}`)).toEqual(
     ['waiting:attention', 'demerzel:attention', 'stuck:blocked', 'risk:risk', 'ci:nodata']);
   const calm = render({ ...snapshot, prs: [], items: [], statusUpdates: [], ci: snapshot.ci.filter(c => c.status !== 'unavailable') }, null);
-  expect(cards(calm).map(c => `${c.id}:${c.status}`)).toEqual(['waiting:ok', 'stuck:ok', 'risk:ok', 'ci:ok']);
+  expect(cards(calm).map(c => `${c.id}:${c.status}`)).toEqual(['waiting:ok', 'risk:ok', 'stuck:ok', 'ci:ok']);
+  // All five modules ok: the DOM order is exactly the registration order.
+  const quiet = { ...statusFixture, tasks: statusFixture.tasks.filter(t => t.id === 'TC-0007.1') };
+  const allOk = render({ ...snapshot, prs: [], items: [], statusUpdates: [], ci: snapshot.ci.filter(c => c.status !== 'unavailable') },
+    { kind: 'read', readAt: now.toISOString(), projects: [toProjectStatus('faelplg/radiant', { kind: 'exited', code: 0, stdout: JSON.stringify(quiet) })] });
+  expect(cards(allOk).map(c => `${c.id}:${c.status}`)).toEqual(['waiting:ok', 'demerzel:ok', 'risk:ok', 'stuck:ok', 'ci:ok']);
+  expect(cards(allOk).map(c => c.id)).toEqual([...REGISTRATION_ORDER]);
+  // Every module failed: nodata ties keep the same order.
+  expect(cards(renderErrorPage()).map(c => c.id)).toEqual(['waiting', 'risk', 'stuck', 'ci']);
   // Tab order follows the DOM: no positive tabindex anywhere.
   expect(render(snapshot)).not.toMatch(/tabindex="[1-9]/);
 });

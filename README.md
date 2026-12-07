@@ -21,7 +21,9 @@ fails it shows an error page with status 502 and a Retry link, never partial dat
 and drops the cached snapshot, so the next request reads GitHub again.
 
 The page answers two questions, "What needs you now?" and "Is anything broken?",
-and links everything else to the board (issue #10, `docs/redesign/proposal.md`).
+and links everything else to the board (issue #10 "Scope v0.1"; `docs/redesign/proposal.md`
+is the original proposal, kept for history: v0.1 ships on the current surface with a
+5/3/1-column grid and no example modules, and the identity work is issue #12).
 Times are Brasilia time and dates are human dates ("due Dec 11").
 
 - Header: the Empire wordmark, the last successful read, Refresh and Open board,
@@ -36,15 +38,15 @@ Times are Brasilia time and dates are human dates ("due Dec 11").
   count when items were cut, and the read time. A failed read is No data and the
   headline says so, never a stale number.
   - Waiting on Rafael: "N of 3 PRs", drafts included, oldest first.
+  - Demerzel status: tasks that need attention (see below).
+  - Delivery risk: milestones due within 7 days or overdue, and the project's
+    AT_RISK or OFF_TRACK update as one line.
   - Stuck work: open items in the current wave (Próximo, Em andamento, Em review)
     whose Status has not changed for 7 days or more, by the Status field's own
     `updatedAt`. Items with no Status change time, Backlog, empty Status and
     closed items never count. Days waiting are in text. No holder is shown: the
     board has no confirmed field for one.
-  - Delivery risk: milestones due within 7 days or overdue, and the project's
-    AT_RISK or OFF_TRACK update as one line.
   - CI health: problem repositories first; all green collapses to "All N passing".
-  - Demerzel status: tasks that need attention (see below).
 - Footer: everything else lives on the board, with a link to it.
 - Refresh: the Refresh link opens `/?refresh=1`, which rereads GitHub.
 

@@ -195,19 +195,23 @@ function guard(id: string, title: string, open: Module['open'], build: () => Mod
   try { return build(); } catch { return failed(id, title, `${title} read failed`, open); }
 }
 
-// Registration order breaks ties in the priority sort.
+// Registration order breaks ties in the priority sort (issue #10, section 3):
+// Waiting on Rafael, Demerzel status, Delivery risk, Stuck work, CI health.
+export const REGISTRATION_ORDER = ['waiting', 'demerzel', 'risk', 'stuck', 'ci'] as const;
 export function buildModules(model: Overview, now: Date): Module[] {
   const board = { url: model.source, label: 'Open the board' };
   const owner = ownerOf(model.source);
+  let demerzelModule: Module | null;
+  try { demerzelModule = demerzel(model.demerzel, owner); }
+  catch { demerzelModule = failed('demerzel', 'Demerzel status', 'Status read failed', board); }
   const modules = [
     guard('waiting', 'Waiting on Rafael', board, () => waiting(model, now)),
-    guard('stuck', 'Stuck work', board, () => stuck(model)),
+    // Omitted when Demerzel has no source.
+    ...(demerzelModule ? [demerzelModule] : []),
     guard('risk', 'Delivery risk', board, () => delivery(model, now)),
+    guard('stuck', 'Stuck work', board, () => stuck(model)),
     guard('ci', 'CI health', board, () => ci(model)),
   ];
-  try {
-    const d = demerzel(model.demerzel, owner); if (d) modules.push(d);
-  } catch { modules.push(failed('demerzel', 'Demerzel status', 'Status read failed', board)); }
   return sortModules(modules);
 }
 export function sortModules(modules: Module[]): Module[] {
@@ -217,8 +221,8 @@ export function sortModules(modules: Module[]): Module[] {
 // The four board modules when the board itself could not be read (error page).
 export function failedModules(board: string): Module[] {
   const open = { url: board, label: 'Open the board' };
-  return [failed('waiting', 'Waiting on Rafael', 'PR read failed', open), failed('stuck', 'Stuck work', 'Board read failed, stuck work unknown', open),
-    failed('risk', 'Delivery risk', 'Board read failed', open), failed('ci', 'CI health', 'CI read failed', open)];
+  return [failed('waiting', 'Waiting on Rafael', 'PR read failed', open), failed('risk', 'Delivery risk', 'Board read failed', open),
+    failed('stuck', 'Stuck work', 'Board read failed, stuck work unknown', open), failed('ci', 'CI health', 'CI read failed', open)];
 }
 
 // The answer strip: two questions, each answered by a sentence, a status and one line.
