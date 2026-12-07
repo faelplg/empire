@@ -60,7 +60,11 @@ export function createHandler(load: () => Promise<Snapshot> = collectSnapshot, c
       const snapshot = parseSnapshot(await load());
       const panel = await readDemerzelSafely(snapshot);
       cached = snapshot; demerzel = panel; return snapshot;
-    })().finally(() => { pending = undefined; });
+    })().catch(error => {
+      // A failed read drops the cached snapshot, so the next request reads again
+      // instead of serving numbers from before the failure as current.
+      cached = undefined; demerzel = null; throw error;
+    }).finally(() => { pending = undefined; });
     return pending;
   }
   return Object.assign(async (request: Request): Promise<Response> => {

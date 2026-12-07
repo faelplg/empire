@@ -17,7 +17,8 @@ GET `/api/snapshot` reads the snapshot, `/api/projections` returns the overview,
 GET `/` renders the overview as server-side HTML with no client JavaScript, and
 GET `/assets/empire.css` serves its stylesheet. Both are read-only; other
 methods return 405. `/` shares the snapshot cache with the API. When a read
-fails it shows an error page with status 502 and a Retry link, never partial data.
+fails it shows an error page with status 502 and a Retry link, never partial data,
+and drops the cached snapshot, so the next request reads GitHub again.
 
 The page shows, in order: the Waiting-on-Rafael band ("Waiting on Rafael: N of 3
 PRs" with the oldest waiting PR), milestones at risk, Stuck work, the Now / Next /

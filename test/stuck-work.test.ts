@@ -116,8 +116,10 @@ test('nodata: dashed glyph and word, the headline says the read failed, no numbe
 
 const req = (path: string) => new Request(`http://127.0.0.1${path}`);
 test('the page still renders 200 with items lacking status_changed_at or with no items', async () => {
-  for (const items of [[], snapshot.items.map(i => ({ ...i, status_changed_at: null }))]) {
-    const response = await createHandler(async () => ({ ...snapshot, items }), () => now)(req('/'));
+  // Empty board, explicit null, and the field left out of the JSON entirely.
+  const omitted = snapshot.items.map(({ status_changed_at: _, ...rest }) => rest) as unknown as BoardItem[];
+  for (const items of [[], snapshot.items.map(i => ({ ...i, status_changed_at: null })), omitted]) {
+    const response = await createHandler(async () => structuredClone({ ...snapshot, items }), () => now)(req('/'));
     expect(response.status).toBe(200);
     const html = await response.text();
     intact(html);
@@ -135,6 +137,20 @@ test('a failed read shows the module as nodata on the error page, never a stale 
   expect(module).toContain('data-shape="nodata"');
   expect(text(module)).toContain('The board read failed');
   expect(text(module)).not.toMatch(/\d/);
+  // The next plain request does not serve the old count: it reads again.
+  const after = await handle(req('/'));
+  expect(calls).toBe(3);
+  expect(after.status).toBe(502);
+  expect(text(moduleOf(await after.text()))).not.toMatch(/\d/);
+  // Once the read works again, the page is current again.
+  let ok = 0;
+  const recovering = createHandler(async () => { if (++ok === 2) throw new Error('down'); return snapshot; }, () => now);
+  await recovering(req('/'));
+  expect((await recovering(req('/?refresh=1'))).status).toBe(502);
+  const recovered = await recovering(req('/'));
+  expect(recovered.status).toBe(200);
+  expect(ok).toBe(3);
+  expect(moduleOf(await recovered.text())).toContain('3 items stuck');
 });
 
 test('exit links are plain links only, render only confirmed http(s) URLs, and none are listed today', () => {
