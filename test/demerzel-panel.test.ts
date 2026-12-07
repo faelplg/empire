@@ -11,8 +11,8 @@ import {
 } from '../src/demerzel';
 import { buildOverview } from '../src/overview';
 import { parseSnapshot } from '../src/snapshot';
-import { renderOverviewPage, demerzelBlock, harnessBadge } from '../src/ui/render';
-import { HARNESS_ORDER, HARNESS_STATES } from '../src/ui/states';
+import { renderOverviewPage } from '../src/ui/render';
+import { HARNESS_WORDS } from '../src/ui/states';
 import { createHandler } from '../src/server';
 import raw from '../fixtures/snapshot.json';
 import statusFixture from '../fixtures/demerzel-status.json';
@@ -24,11 +24,13 @@ const STATUS = JSON.stringify(statusFixture);
 const REFUSAL = JSON.stringify(refusalFixture);
 const text = (html: string) => html.replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
 const page = (panel: DemerzelPanel | null) => renderOverviewPage(buildOverview(snapshot, now, panel), { now });
-const healthOf = (html: string) => html.slice(html.indexOf('<aside class="health"'), html.indexOf('</aside>'));
+// The Demerzel status module (issue #10): the U7 panel moved into the module grid.
 const blockOf = (html: string) => {
-  const health = healthOf(html); const start = health.indexOf('<h3>Demerzel tasks</h3>');
-  return start < 0 ? '' : health.slice(start, health.indexOf('<h3>Bots</h3>'));
+  const at = html.indexOf('id="module-demerzel"'); if (at < 0) return '';
+  const start = html.lastIndexOf('<section', at); return html.slice(start, html.indexOf('</section>', start));
 };
+// The other modules of the overview, intact whatever Demerzel does.
+const INTACT = ['2 of 3 PRs', '3 items stuck', 'Delivery risk', 'CI health'];
 const read = (...projects: ReturnType<typeof toProjectStatus>[]): DemerzelPanel => ({ kind: 'read', readAt: now.toISOString(), projects });
 const exited = (code: number, stdout: string): RunResult => ({ kind: 'exited', code, stdout });
 
@@ -70,21 +72,18 @@ test('AC1: the fixture envelope shows open tasks with a harness state word and g
     ['TC-0007.1', 'working', false], ['TC-0007.3', 'idle', false], ['TC-0007.7', 'launching', false],
   ]);
   const block = blockOf(page(read(status)));
-  expect(text(block)).toContain('radiant 9 open tasks, 6 need attention, 1 closed');
-  expect(text(block)).toMatch(/read at 15:00 from demerzel status/);
-  const rows = [...block.matchAll(/<li class="demerzel__row"><span class="demerzel__meta"><span class="demerzel__task">([^<]+)<\/span>([\s\S]*?)<\/li>/g)];
-  expect(rows.map(r => r[1])).toEqual(status.tasks.map(t => t.id));
+  expect(text(block)).toContain('6 of 9 tasks need attention');
+  expect(text(block)).toMatch(/read at 15:00/);
+  // At most 3 items, attention first, each with the harness state word in Demerzel's own words.
+  const rows = [...block.matchAll(/<li class="module__item"><span class="module__label">([^<]+)<\/span>([\s\S]*?)<\/li>/g)];
+  expect(rows.map(r => r[1])).toEqual(['TC-0007.2', 'TC-0007.4', 'TC-0007.5']);
   for (const [, id, row] of rows) {
     const task = status.tasks.find(t => t.id === id)!;
-    // Word plus glyph: a visible word and a hidden, state-specific shape.
-    expect(row).toContain(`data-shape="harness-${task.state}"`);
-    expect(row).toContain(`<span class="state__word">${HARNESS_STATES[task.state].word}</span>`);
-    expect(row).toMatch(/<svg[^>]*aria-hidden="true"/);
-    expect(row!.includes('needs attention')).toBe(task.attention);
+    expect(row).toContain('data-shape="attention"');
+    expect(row).toContain('<span class="status__word">Needs you</span>');
+    expect(text(row!)).toContain(`radiant · ${task.harness} · ${HARNESS_WORDS[task.state]}`);
   }
-  expect(text(block)).toContain('TC-0007.3 codex Idle report ready');
-  expect(text(block)).toContain('TC-0007.4 codex Idle no report needs attention');
-  expect(text(block)).toContain('TC-0007.2 claude-code Blocked needs attention');
+  expect(text(block)).toContain('Open Demerzel on GitHub, 6 in all');
   // Closed tasks are counted, not listed.
   expect(block).not.toContain('TC-0006.1');
 });
@@ -155,40 +154,43 @@ test('AC2: with no registry nothing is spawned and the block explains the absenc
     expect(calls).toEqual([]);
   }
   expect(registryFor(join(root, 'nowhere'), join(root, 'state'))).toBeNull();
+  // No registry is no source: the card is omitted (issue #10) and the rest is intact.
   const html = page({ kind: 'no-registry' });
-  expect(text(blockOf(html))).toContain("No Demerzel registry for the board's repositories on this Mac, so no task is shown.");
-  // The rest of the overview is intact.
-  for (const part of ['Waiting on Rafael: 2 of 3 PRs', 'Milestones at risk', 'Now', 'Next', 'Later', 'CI on the default branch', 'Bot routines']) expect(text(html)).toContain(part);
+  expect(blockOf(html)).toBe('');
+  for (const part of INTACT) expect(text(html)).toContain(part);
 });
 
 test('AC2: without a Demerzel read the block is absent and the rest renders', () => {
   const html = page(null);
   expect(html).not.toContain('Demerzel');
-  expect(text(healthOf(html))).toContain('CI on the default branch');
+  for (const part of INTACT) expect(text(html)).toContain(part);
 });
 
 test('AC2: a missing command, a refusal, a timeout, bad output and a crash each say why in text', () => {
   const cases: [RunResult, string][] = [
-    [{ kind: 'missing' }, 'radiant not read: the demerzel command was not found on this Mac.'],
-    [exited(2, REFUSAL), 'radiant not read: Demerzel refused the status read (backend-unavailable).'],
-    [{ kind: 'timeout' }, 'radiant not read: Demerzel did not answer in time.'],
-    [{ kind: 'too-large' }, 'radiant not read: Demerzel answered with more output than Empire reads.'],
-    [exited(0, 'not json'), 'radiant not read: Demerzel answered with output Empire could not read.'],
-    [exited(1, REFUSAL), 'radiant not read: Demerzel answered with output Empire could not read.'],
-    [exited(2, STATUS), 'radiant not read: Demerzel answered with output Empire could not read.'],
-    [exited(0, STATUS.replace('"working"', '"dancing"')), 'radiant not read: Demerzel answered with output Empire could not read.'],
-    [exited(0, JSON.stringify({ ...statusFixture, command: 'dispatch' })), 'radiant not read: Demerzel answered with output Empire could not read.'],
-    [exited(137, ''), 'radiant not read: the demerzel status command failed.'],
-    [{ kind: 'failed' }, 'radiant not read: the demerzel status command failed.'],
+    [{ kind: 'missing' }, 'radiant No data not read: demerzel command not found'],
+    [exited(2, REFUSAL), 'radiant No data not read: Demerzel refused the status read (backend-unavailable)'],
+    [{ kind: 'timeout' }, 'radiant No data not read: Demerzel did not answer in time'],
+    [{ kind: 'too-large' }, 'radiant No data not read: output too large to read'],
+    [exited(0, 'not json'), 'radiant No data not read: output Empire could not read'],
+    [exited(1, REFUSAL), 'radiant No data not read: output Empire could not read'],
+    [exited(2, STATUS), 'radiant No data not read: output Empire could not read'],
+    [exited(0, STATUS.replace('"working"', '"dancing"')), 'radiant No data not read: output Empire could not read'],
+    [exited(0, JSON.stringify({ ...statusFixture, command: 'dispatch' })), 'radiant No data not read: output Empire could not read'],
+    [exited(137, ''), 'radiant No data not read: status command failed'],
+    [{ kind: 'failed' }, 'radiant No data not read: status command failed'],
   ];
   for (const [result, message] of cases) {
     const block = blockOf(page(read(toProjectStatus('faelplg/radiant', result))));
     expect(text(block)).toContain(message);
-    expect(block).not.toContain('class="state ');
+    // Nothing was read, so the module is nodata and shows no task count.
+    expect(text(block)).toContain('Status read failed');
+    expect(block).toContain('module--nodata');
+    expect(block).not.toMatch(/tasks? (ok|need)/);
   }
   // A refusal code that is not a plain code is not echoed into the page.
   expect(parseEnvelope(JSON.stringify({ ...refusalFixture, refusal: { code: '<script>' } }))).toBeNull();
-  expect(text(demerzelBlock({ kind: 'unavailable' }))).toContain('Demerzel status could not be read, so no task is shown.');
+  expect(text(blockOf(page({ kind: 'unavailable' })))).toContain('Status read failed');
 });
 
 // A process is gone once signal 0 can no longer reach it.
@@ -255,8 +257,8 @@ test('AC2: oversized output through the overview handler still serves the full p
   expect(response.status).toBe(200);
   expect(Date.now() - started).toBeLessThan(DEMERZEL_TIMEOUT_MS);
   const html = await response.text();
-  expect(text(blockOf(html))).toContain('radiant not read: Demerzel answered with more output than Empire reads.');
-  for (const part of ['Waiting on Rafael: 2 of 3 PRs', 'Milestones at risk', 'Current wave', 'CI on the default branch', 'Bot routines']) expect(text(html)).toContain(part);
+  expect(text(blockOf(html))).toContain('radiant No data not read: output too large to read');
+  for (const part of INTACT) expect(text(html)).toContain(part);
 });
 
 test('the per-command timeout and the whole-read budget are separate, and fit inside the server deadline', () => {
@@ -314,8 +316,9 @@ test('AC2: through the server, every Demerzel failure still serves the full over
     expect(response.status, name).toBe(200);
     expect(Date.now() - started, name).toBeLessThan(2000);
     const html = await response.text();
-    for (const part of ['Waiting on Rafael: 2 of 3 PRs', 'Milestones at risk', 'Current wave', 'CI on the default branch']) expect(text(html), name).toContain(part);
-    expect(html).toContain('<h3>Demerzel tasks</h3>');
+    for (const part of INTACT) expect(text(html), name).toContain(part);
+    // No registry omits the card; every other failure shows it as nodata.
+    expect(blockOf(html) === '', name).toBe(name === 'no registry');
     expect(html).not.toContain('demerzel exploded');
     const projections = await (await handle(new Request('http://127.0.0.1/api/projections'))).json() as { demerzel: DemerzelPanel; waitingOnRafael: { n: number } };
     expect(projections.waitingOnRafael.n).toBe(2);
@@ -379,7 +382,7 @@ test('AC2: past the server deadline the read is aborted and its commands are rea
   const response = await handle(new Request('http://127.0.0.1/'));
   expect(response.status).toBe(200);
   expect(Date.now() - started).toBeLessThan(3000);
-  expect(text(blockOf(await response.text()))).toContain('Demerzel status could not be read, so no task is shown.');
+  expect(text(blockOf(await response.text()))).toContain('Status read failed');
   // The abandoned read was stopped, not left running: it settled before the page returned.
   expect(aborted).toBe(true);
   expect(settled).toBe(true);
@@ -441,7 +444,7 @@ test('AC2: a read that ignores its abort blocks new reads until it ends, so read
   // Refreshes while it still runs do not start another read.
   for (let i = 0; i < 3; i++) {
     const page = await (await handle(new Request('http://127.0.0.1/?refresh=1'))).text();
-    expect(text(blockOf(page))).toContain('Demerzel status could not be read');
+    expect(text(blockOf(page))).toContain('Status read failed');
   }
   expect(calls).toBe(1);
   // Once it ends, the next refresh reads again.
@@ -449,7 +452,7 @@ test('AC2: a read that ignores its abort blocks new reads until it ends, so read
   await Bun.sleep(0);
   const after = await (await handle(new Request('http://127.0.0.1/?refresh=1'))).text();
   expect(calls).toBe(2);
-  expect(text(blockOf(after))).toContain('Demerzel status could not be read');
+  expect(text(blockOf(after))).toContain('Status read failed');
 });
 
 test('AC2: a Demerzel read failure never fails the snapshot, and refresh reads Demerzel again', async () => {
@@ -543,34 +546,20 @@ test('AC3: the guard fails when a forbidden write, spawn or network call is inje
   for (const line of injected) expect(sideEffectViolations(`${U7_SOURCE}\n${line}\n`).length, line).toBeGreaterThan(0);
 });
 
-test('AC3: the Demerzel block has no control: no link, form, button, field or script', () => {
+test('AC3: the Demerzel module reaches no task or harness: its only link is the open-in-source link', () => {
   const panels: DemerzelPanel[] = [read(toProjectStatus('faelplg/radiant', exited(1, STATUS)), toProjectStatus('faelplg/aikm', exited(2, REFUSAL))),
-    { kind: 'no-registry' }, { kind: 'unavailable' }];
+    { kind: 'unavailable' }];
   for (const panel of panels) {
     const block = blockOf(page(panel));
     expect(block.length).toBeGreaterThan(0);
-    expect(block).not.toMatch(/<(a|form|button|input|select|textarea|details|summary|script)\b|href=|action=|tabindex|onclick/i);
+    expect(block).not.toMatch(/<(form|button|input|select|textarea|details|summary|script)\b|action=|tabindex|onclick/i);
+    expect([...block.matchAll(/href="([^"]+)"/g)].map(m => m[1])).toEqual(['https://github.com/faelplg/demerzel']);
   }
 });
 
-// AC4: unverified non-Demerzel rows keep the text badge.
+// AC4: the standing "source not confirmed" rows are cut (issue #10).
 
-test('AC4: bot routines and unconfirmed CI rows keep "source not confirmed"; Demerzel rows carry no such badge', () => {
+test('AC4: no "source not confirmed" badge and no bot routines row remain', () => {
   const html = page(read(toProjectStatus('faelplg/radiant', exited(1, STATUS))));
-  const health = healthOf(html);
-  expect(health).toMatch(/Bot routines<\/span> <span class="badge">source not confirmed<\/span>/);
-  expect(health).toMatch(/empire<\/span> <span class="health__branch">main<\/span><\/span> <span class="state state--none"><span class="state__word">unavailable<\/span><\/span> <span class="badge">source not confirmed<\/span>/);
-  expect(blockOf(html)).not.toContain('source not confirmed');
-});
-
-// AC5: harness states meet the slice 4 and section 6 criteria (see also glyphs, contrast and css tests).
-
-test('AC5: each harness state badge is a visible word plus a hidden glyph, never color alone', () => {
-  for (const key of HARNESS_ORDER) {
-    const badge = harnessBadge(key);
-    expect(badge).toContain(`<span class="state__word">${HARNESS_STATES[key].word}</span>`);
-    expect(badge).toMatch(/<svg[^>]*aria-hidden="true"[^>]*focusable="false"/);
-    expect(badge).not.toMatch(/visually-hidden|sr-only/);
-    expect(badge).toContain('class="state state--harness"');
-  }
+  expect(html).not.toMatch(/source not confirmed|Bot routines/);
 });

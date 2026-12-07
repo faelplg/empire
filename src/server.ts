@@ -18,7 +18,7 @@ export function assertLoopback(host: string) {
 }
 const SNAPSHOT_ROUTES = ['/', '/api/snapshot', '/api/projections', '/api/refresh'];
 // The overview page runs no script; this policy also blocks any injected one.
-const HTML_POLICY = "default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+const HTML_POLICY = "default-src 'none'; style-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
 // The Demerzel panel (U7) is read with the snapshot, after it, and only when a
 // source is given. It never throws, so a missing or failing Demerzel never fails
 // the snapshot or the page. The deadline bounds the whole read as the page sees
@@ -87,8 +87,7 @@ export function createHandler(load: () => Promise<Snapshot> = collectSnapshot, c
       if (!cached || explicit) await refresh();
       if (page) {
         const now = clock();
-        return html(renderOverviewPage(buildOverview(cached!, now, demerzel), { now, sample: ui.sample ?? false,
-          filters: { repository: url.searchParams.get('repository'), frente: url.searchParams.get('frente') } }));
+        return html(renderOverviewPage(buildOverview(cached!, now, demerzel), { now, sample: ui.sample ?? false }));
       }
       return json(url.pathname === '/api/projections' ? buildOverview(cached!, clock(), demerzel) : cached);
     } catch {

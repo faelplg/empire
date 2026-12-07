@@ -92,17 +92,35 @@ test('fluid layout: no container wider than 320px, wrapping grid and flex, body 
   for (const r of rules.filter(r => r.selectors.some(s => s === 'body' || s === 'html'))) {
     for (const prop of ['overflow', 'overflow-x']) expect(r.decls.get(prop) ?? '').not.toMatch(/hidden|clip/);
   }
-  const decl = (selector: string, prop: string) => rules.filter(r => r.selectors.includes(selector)).map(r => r.decls.get(prop)).filter(Boolean).at(-1);
-  for (const selector of ['.layout', '.band__count', '.band__oldest', '.filters', '.intro']) {
+  const decl = (selector: string, prop: string, media: string | null = null) => rules.filter(r => r.selectors.includes(selector) && r.media === media)
+    .map(r => r.decls.get(prop)).filter(Boolean).at(-1);
+  for (const selector of ['.top', '.top__actions', '.module__top', '.module__meta', '.exit', '.exit__links']) {
     expect(decl(selector, 'display'), selector).toBe('flex');
     expect(decl(selector, 'flex-wrap'), selector).toBe('wrap');
   }
-  for (const selector of ['.columns', '.milestones']) {
+  // Grid tracks can shrink below their content, so nothing forces a horizontal scroll.
+  for (const selector of ['.modules', '.answers']) {
     expect(decl(selector, 'display')).toBe('grid');
-    expect(decl(selector, 'grid-template-columns')).toMatch(/^repeat\(auto-fit, minmax\(min\(100%, [\d.]+rem\), 1fr\)\)$/);
+    expect(decl(selector, 'grid-template-columns')).toBe('minmax(0, 1fr)');
   }
-  // Flex items that may sit side by side can shrink below their content.
-  for (const selector of ['.main', '.health', '.column']) expect(decl(selector, 'min-width')).toMatch(/^(0|\d+%)$/);
+  for (const selector of ['.module', '.answer']) expect(decl(selector, 'min-width')).toBe('0');
+});
+
+test('module grid: 5 columns from 1240px, 3 from 640px, 1 below; the answers sit side by side from 640px', () => {
+  const at = (selector: string, media: string) => rules.filter(r => r.selectors.includes(selector) && r.media === media)
+    .map(r => r.decls.get('grid-template-columns')).at(-1);
+  expect(at('.modules', '@media (min-width: 40rem)')).toBe('repeat(3, minmax(0, 1fr))');
+  expect(at('.modules', '@media (min-width: 77.5rem)')).toBe('repeat(5, minmax(0, 1fr))');
+  expect(at('.answers', '@media (min-width: 40rem)')).toBe('repeat(2, minmax(0, 1fr))');
+  // 40rem and 77.5rem at the 16px root size are 640px and 1240px.
+  expect(px('40rem')).toBe(640); expect(px('77.5rem')).toBe(1240);
+});
+
+test('an answer sentence is larger and heavier than a module headline', () => {
+  const decl = (selector: string, prop: string) => rules.filter(r => r.selectors.includes(selector)).map(r => r.decls.get(prop)).filter(Boolean).at(-1)!;
+  expect(px(decl('.answer__sentence', 'font-size'))).toBeGreaterThan(px(decl('.module__headline', 'font-size')));
+  const weight = (value: string) => Number(readTokens().get(/var\((--[\w-]+)\)/.exec(value)?.[1] ?? '') ?? value);
+  expect(weight(decl('.answer__sentence', 'font-weight'))).toBeGreaterThan(weight(decl('.module__headline', 'font-weight')));
 });
 
 test('colors come only from custom properties; the layout stylesheet has no literal color', () => {
@@ -116,14 +134,10 @@ test('colors come only from custom properties; the layout stylesheet has no lite
   }
 });
 
-test('harness states (U7) take their color from the token their contrast is tested with', async () => {
-  const { HARNESS_STATES, HARNESS_ORDER } = await import('../src/ui/states');
-  const color = rules.filter(r => r.selectors.includes('.state--harness')).map(r => r.decls.get('color')).at(-1);
-  for (const key of HARNESS_ORDER) expect(color).toBe(`var(${HARNESS_STATES[key].token})`);
-});
-
-test('the module nodata state (issue #3) takes its color from the token its contrast is tested with', async () => {
-  const { NODATA } = await import('../src/ui/states');
-  const color = rules.filter(r => r.selectors.includes('.state--nodata')).map(r => r.decls.get('color')).at(-1);
-  expect(color).toBe(`var(${NODATA.token})`);
+test('each status glyph takes its color from the token its contrast is tested with', async () => {
+  const { STATUSES, STATUS_ORDER } = await import('../src/ui/states');
+  for (const key of STATUS_ORDER) {
+    const color = rules.filter(r => r.selectors.includes(`.status--${key} .glyph`)).map(r => r.decls.get('color')).at(-1);
+    expect(color, key).toBe(`var(${STATUSES[key].token})`);
+  }
 });

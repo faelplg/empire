@@ -1,9 +1,11 @@
-// Stuck work module (issue #3, AC2 to AC4): 7-day rule, cap of 3, glyph plus word,
-// one open-in-source link, nodata with no stale number, no invented holder.
+// Stuck work module (issue #3, AC2 to AC4), moved into the issue #10 module grid:
+// 7-day rule, cap of 3, glyph plus word, one open-in-source link, nodata with no
+// stale number, no invented holder.
 import { test, expect } from 'bun:test';
 import { buildOverview, BOARD_URL } from '../src/overview';
 import { parseSnapshot, type Snapshot, type BoardItem } from '../src/snapshot';
-import { renderOverviewPage, stuckModule, STUCK_CAP } from '../src/ui/render';
+import { renderOverviewPage } from '../src/ui/render';
+import { MODULE_CAP as STUCK_CAP } from '../src/modules';
 import { createHandler } from '../src/server';
 import raw from '../fixtures/snapshot.json';
 import expected from '../fixtures/projections.json';
@@ -15,7 +17,7 @@ const render = (s: Snapshot = snapshot, options: Parameters<typeof renderOvervie
   renderOverviewPage(buildOverview(s, now), { now, ...options });
 const text = (html: string) => html.replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 const moduleOf = (html: string) => {
-  const start = html.indexOf('<section class="module stuck"');
+  const start = html.lastIndexOf('<section', html.indexOf('id="module-stuck"'));
   expect(start).toBeGreaterThanOrEqual(0);
   return html.slice(start, html.indexOf('</section>', start));
 };
@@ -26,49 +28,37 @@ const item = (id: string, days: number, extra: Partial<BoardItem> = {}): BoardIt
 });
 // The other sections that must stay intact whatever the module shows.
 const intact = (html: string) => {
-  expect(html).toContain('<header class="band"');
-  expect(html).toContain('id="risk-title"');
-  expect(html).toContain('id="wave-title"');
-  expect(html).toContain('id="health-title"');
+  for (const id of ['waiting', 'risk', 'ci']) expect(html).toContain(`id="module-${id}"`);
+  expect(html).toContain('class="answers"');
 };
+const items = (module: string) => [...module.matchAll(/<li class="module__item">([\s\S]*?)<\/li>/g)].map(m => m[1]!);
 
 test('fixture: status glyph and word, headline, items as a labelled ordered list, days waiting in text, read time', () => {
   const module = moduleOf(render());
-  expect(module).toContain('<h2 id="stuck-title">Stuck work</h2>');
-  expect(module).toMatch(/<span class="state state--stuck"><svg[^>]*aria-hidden="true"[^>]*data-shape="stuck"[\s\S]*?<\/svg><span class="state__word">Stuck<\/span>/);
-  expect(module).toContain('<strong class="module__headline">3 items stuck</strong>');
-  expect(module).toContain('<ol class="stuck__items" aria-label="Stuck items, oldest first">');
+  expect(module).toContain('>Stuck work</h2>');
+  expect(module).toMatch(/<span class="status status--blocked"><svg[^>]*aria-hidden="true"[^>]*data-shape="blocked"[\s\S]*?<\/svg><span class="status__word">Blocked<\/span>/);
+  expect(module).toContain('<p class="module__headline">3 items stuck</p>');
+  expect(module).toContain('<ol class="module__items" aria-label="Stuck work, worst first">');
   expect(text(module)).toContain('read at 15:00');
-  expect(text(module)).toContain('no Status change for 7 days or more, oldest first');
-  const items = [...module.matchAll(/<li class="stuck__item">([\s\S]*?)<\/li>/g)].map(m => m[1]!);
-  expect(items).toHaveLength(3);
-  for (const [i, row] of items.entries()) {
-    expect(row).toContain(`<a href="https://github.com/faelplg/radiant/issues/${i + 1}">Recorded board item</a>`);
-    expect(text(row)).toContain(`radiant#${i + 1}`);
-    expect(text(row)).toContain('21 days waiting');
-    // Each item's board status is a glyph plus its word.
-    expect(row).toMatch(/<span class="state state--[\w-]+"><svg class="glyph"[^>]*aria-hidden="true"[\s\S]*?<\/svg><span class="state__word">(In progress|In review|Next)<\/span>/);
+  expect(text(module)).toContain('No Status change for 7 days or more, oldest first.');
+  const rows = items(module);
+  expect(rows).toHaveLength(3);
+  for (const [i, row] of rows.entries()) {
+    expect(row).toContain(`<a class="module__label" href="https://github.com/faelplg/radiant/issues/${i + 1}">Recorded board item</a>`);
+    expect(text(row)).toContain(`radiant#${i + 1} · 21 days waiting`);
   }
-  expect(text(items[0]!)).toContain('In progress');
-  expect(text(items[1]!)).toContain('In review');
-  expect(text(items[2]!)).toContain('Next');
+  // The board status stays as a word in the meta line.
+  expect(rows.map(r => /waiting · ([^<]+)<\/span>/.exec(r)![1])).toEqual(['In progress', 'In review', 'Next']);
   // AC3: no holder is invented.
   expect(module).not.toMatch(/holder|holds|assignee/i);
-});
-
-test('the module sits after milestones at risk and before the current wave', () => {
-  const html = render();
-  const at = (marker: string) => html.indexOf(marker);
-  expect(at('id="risk-title"')).toBeLessThan(at('id="stuck-title"'));
-  expect(at('id="stuck-title"')).toBeLessThan(at('id="wave-title"'));
 });
 
 test('at most 3 items, oldest first; one open link with the count when items were cut', () => {
   const s = { ...snapshot, items: [item('1', 8), item('2', 30, { status: 'Em review' }), item('3', 7, { status: 'Próximo' }),
     item('4', 12), item('5', 9), item('6', 15), item('7', 40), item('8', 10), item('9', 11)] };
   const module = moduleOf(render(s));
-  expect(module).toContain('<strong class="module__headline">9 items stuck</strong>');
-  const shown = [...module.matchAll(/<li class="stuck__item">([\s\S]*?)<\/li>/g)].map(m => m[1]!);
+  expect(module).toContain('<p class="module__headline">9 items stuck</p>');
+  const shown = items(module);
   expect(shown).toHaveLength(STUCK_CAP);
   expect(shown.map(r => /Item (\d+)/.exec(r)![1])).toEqual(['7', '2', '6']);
   expect(shown.map(r => /(\d+) days waiting/.exec(text(r))![1])).toEqual(['40', '30', '15']);
@@ -82,36 +72,34 @@ test('exactly 3 or 1 stuck: no count in the open link, and the headline is singu
   const three = moduleOf(render({ ...snapshot, items: [item('1', 8), item('2', 9), item('3', 10)] }));
   expect(links(three).filter(l => l.href === BOARD_URL)).toEqual([{ href: BOARD_URL, text: 'Open the board' }]);
   const one = moduleOf(render({ ...snapshot, items: [item('1', 8)] }));
-  expect(one).toContain('<strong class="module__headline">1 item stuck</strong>');
+  expect(one).toContain('<p class="module__headline">1 item stuck</p>');
   expect(text(one)).toContain('8 days waiting');
   expect(text(moduleOf(render({ ...snapshot, items: [item('1', 7)] })))).toContain('7 days waiting');
 });
 
-test('nothing stuck: OK glyph and word, a clear headline, no list, still one open link', () => {
+test('nothing stuck: Ok glyph and word, a clear headline, no list, still one open link', () => {
   for (const s of [{ ...snapshot, items: [] }, { ...snapshot, items: snapshot.items.map(i => ({ ...i, status_changed_at: null })) },
     { ...snapshot, items: [item('1', 6), item('2', 30, { status: 'Backlog' }), item('3', 30, { status: null }), item('4', 30, { state: 'CLOSED', status: 'Pronto' })] }]) {
     const html = render(s);
     const module = moduleOf(html);
-    expect(module).toMatch(/<span class="state state--done"><svg[^>]*data-shape="done"[\s\S]*?<\/svg><span class="state__word">OK<\/span>/);
-    expect(module).toContain('<strong class="module__headline">Nothing stuck</strong>');
+    expect(module).toMatch(/<span class="status status--ok"><svg[^>]*data-shape="ok"[\s\S]*?<\/svg><span class="status__word">Ok<\/span>/);
+    expect(module).toContain('<p class="module__headline">Nothing stuck</p>');
     expect(module).not.toContain('<ol');
     expect(links(module)).toEqual([{ href: BOARD_URL, text: 'Open the board' }]);
     intact(html);
   }
 });
 
-test('nodata: dashed glyph and word, the headline says the read failed, no number, other sections intact', () => {
+test('nodata: dashed glyph and word, the headline says the read failed, no number, other modules intact', () => {
   const model = buildOverview(snapshot, now);
   const html = renderOverviewPage({ ...model, stuckWork: { status: 'nodata' } }, { now });
   const module = moduleOf(html);
-  expect(module).toMatch(/<span class="state state--nodata"><svg[^>]*aria-hidden="true"[^>]*data-shape="nodata"[\s\S]*?<\/svg><span class="state__word">No data<\/span>/);
-  expect(text(module)).toContain('The board read failed, so stuck work is unknown.');
+  expect(module).toMatch(/<span class="status status--nodata"><svg[^>]*aria-hidden="true"[^>]*data-shape="nodata"[\s\S]*?<\/svg><span class="status__word">No data<\/span>/);
+  expect(text(module)).toContain('Board read failed, stuck work unknown');
   expect(text(module)).not.toMatch(/\d/);
   expect(module).not.toContain('<ol');
   expect(links(module)).toEqual([{ href: BOARD_URL, text: 'Open the board' }]);
   intact(html);
-  // Without a read time the module is nodata too, never a number.
-  expect(text(stuckModule({ status: 'read', items: [] }, null))).not.toMatch(/\d/);
 });
 
 const req = (path: string) => new Request(`http://127.0.0.1${path}`);
@@ -135,7 +123,7 @@ test('a failed read shows the module as nodata on the error page, never a stale 
   expect(failed.status).toBe(502);
   const module = moduleOf(await failed.text());
   expect(module).toContain('data-shape="nodata"');
-  expect(text(module)).toContain('The board read failed');
+  expect(text(module)).toContain('Board read failed');
   expect(text(module)).not.toMatch(/\d/);
   // The next plain request does not serve the old count: it reads again.
   const after = await handle(req('/'));
@@ -154,14 +142,13 @@ test('a failed read shows the module as nodata on the error page, never a stale 
 });
 
 test('exit links are plain links only, render only confirmed http(s) URLs, and none are listed today', () => {
-  expect(render()).not.toContain('class="exits"');
+  const footerOf = (html: string) => html.slice(html.indexOf('<footer'), html.indexOf('</footer>'));
+  expect(links(footerOf(render()))).toEqual([{ href: BOARD_URL, text: 'Open the board' }]);
   const html = render(snapshot, { exits: [
     { label: 'Demerzel cockpit', url: 'https://example.test/cockpit' },
     { label: 'Bad', url: 'javascript:alert(1)' },
   ] });
-  const nav = html.slice(html.indexOf('<nav class="exits"'), html.indexOf('</nav>'));
-  expect(nav).toContain('aria-label="Other lab products"');
-  expect(links(nav)).toEqual([{ href: 'https://example.test/cockpit', text: 'Demerzel cockpit' }]);
+  expect(links(footerOf(html))).toEqual([{ href: BOARD_URL, text: 'Open the board' }, { href: 'https://example.test/cockpit', text: 'Demerzel cockpit' }]);
   expect(html).not.toMatch(/<(iframe|embed|object|script|canvas)\b/);
 });
 

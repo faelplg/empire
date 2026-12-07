@@ -3,14 +3,15 @@
 import { test, expect } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { readTokens, token, contrast, rgb, type Theme } from './support/color';
-import { STATES, STATE_ORDER, HARNESS_STATES, HARNESS_ORDER, NODATA } from '../src/ui/states';
+import { STATUSES, STATUS_ORDER } from '../src/ui/states';
 
 const tokens = readTokens();
 const THEMES: Theme[] = ['light', 'dark'];
 // Every surface Empire paints: page canvas, band, cards and fields, health panel.
 const SURFACES = ['--ft-bg', '--ft-bg-raised', '--ft-bg-sunken'];
-// Harness states (U7) and the module nodata state (issue #3) use text tokens, so they are held to the text ratio too.
-const TEXT = [...new Set([...STATE_ORDER.map(k => STATES[k].token), ...HARNESS_ORDER.map(k => HARNESS_STATES[k].token), NODATA.token, '--ft-fg', '--ft-fg-muted', '--ft-accent'])];
+// Module status glyph colors (issue #10) are held to the text ratio, above the 3:1 they need.
+const STATUS_TOKENS = [...new Set(STATUS_ORDER.map(k => STATUSES[k].token))];
+const TEXT = [...new Set([...STATUS_TOKENS, '--ft-fg', '--ft-fg-muted', '--ft-accent'])];
 const NON_TEXT = ['--ft-line-control', '--empire-focus-ring'];
 
 function ratios(foreground: string[], minimum: number) {
@@ -34,7 +35,7 @@ test('state text and glyph colors, body text and links reach 4.5:1 on every surf
 
 test('control borders, the focus ring and textless glyphs reach 3:1 on every surface in both themes', () => {
   // Textless glyphs use the same state tokens, so they are held to 3:1 as well.
-  expect(ratios([...NON_TEXT, ...STATE_ORDER.map(k => STATES[k].token)], 3)).toEqual([]);
+  expect(ratios([...NON_TEXT, ...STATUS_TOKENS], 3)).toEqual([]);
 });
 
 test('a missing or non-color token fails the check', () => {
@@ -49,7 +50,11 @@ test('delivery-state tokens live in the labelled temporary block with light-dark
   const marker = '/* TEMPORARY: replace with fael.tech delivery-state tokens, see AC10 and faelplg/design-systems#103 */';
   expect(css).toContain(marker);
   const temporary = css.slice(css.indexOf(marker));
-  for (const k of STATE_ORDER) expect(temporary).toMatch(new RegExp(`${STATES[k].token}: light-dark\\(`));
+  const delivery = [...css.matchAll(/(--empire-state-[\w-]+):/g)].map(m => m[1]!);
+  expect(delivery).toHaveLength(7);
+  for (const name of delivery) expect(temporary).toMatch(new RegExp(`${name}: light-dark\\(`));
+  // Every status token is an existing token: the five statuses add no color.
+  for (const name of STATUS_TOKENS) expect(name.startsWith('--empire-state-') ? delivery : ['--ft-fg-muted']).toContain(name);
   expect(css.slice(0, css.indexOf(marker))).not.toContain('--empire-state-');
   expect(css).toMatch(/design-systems.*\n.*669c64f138bcc929f54e81b6da937efd8ead3a78/);
 });
