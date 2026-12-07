@@ -1,10 +1,12 @@
 import type { Snapshot, BoardItem } from './snapshot';
 const DAY = 86_400_000;
 export const RISK_HORIZON_DAYS = 7;
-// Date-only deadlines expire at 23:59:59.999 in Sao Paulo (UTC-3, no DST).
-// Full timestamps retain the exact instant supplied by GitHub.
+// Date-only and GitHub UTC-midnight deadlines expire at Sao Paulo end-of-day (UTC-3).
+// Other timestamps retain their exact instant.
+// UTC-midnight recognition is limited to GitHub's T00:00:00Z / .000Z / +00:00 format.
 export function deadlineTime(value: string): number {
-  return Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T23:59:59.999-03:00` : value);
+  const calendarDate = /^(\d{4}-\d{2}-\d{2})(?:T00:00:00(?:\.0+)?(?:Z|\+00:00))?$/.exec(value)?.[1];
+  return Date.parse(calendarDate ? `${calendarDate}T23:59:59.999-03:00` : value);
 }
 export function currentWave(snapshot: Snapshot) {
   const open = snapshot.items.filter(i => i.state === 'OPEN');
@@ -32,7 +34,7 @@ export function milestonesAtRisk(snapshot: Snapshot, now: Date) {
     const dates = group.items.flatMap(i => [
       { date: i.target, kind: 'target' as const }, { date: i.milestone?.dueOn ?? null, kind: 'dueOn' as const },
     ]).filter((d): d is { date: string; kind: 'target' | 'dueOn' } => d.date !== null)
-      .toSorted((a,b) => deadlineTime(a.date) - deadlineTime(b.date));
+      .toSorted((a,b) => deadlineTime(a.date) - deadlineTime(b.date) || Number(a.kind === 'dueOn') - Number(b.kind === 'dueOn'));
     const targetDate = dates[0]?.date ?? null;
     const deadlineKind = dates[0]?.kind ?? null;
     const reasons: string[] = [];

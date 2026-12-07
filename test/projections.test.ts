@@ -12,7 +12,7 @@ test('current wave: empty status belongs only to Later when open', () => {
 });
 test('risk groups milestone with dates and latest project-level status', () => {
   const risk = milestonesAtRisk(snapshot, now);
-  expect(risk).toHaveLength(1); expect(risk[0]).toMatchObject(expected.risk);
+  expect(risk).toHaveLength(1); expect(risk[0]).toMatchObject({...expected.risk,targetDate:'2026-12-11'});
   expect(risk[0]?.reasons.some(r => r.includes('Target'))).toBe(true);
   expect(risk[0]?.reasons.some(r => r.includes('dueOn'))).toBe(true);
   expect(risk[0]?.reasons.some(r => r.includes('Project-level'))).toBe(false);
@@ -80,12 +80,36 @@ test('date-only targets expire at the end of their Sao Paulo calendar day', () =
   s.items[0]!.target = '2026-12-04';
   expect(milestonesAtRisk(s,new Date('2026-12-05T18:00:00Z'))[0]?.reasons).toContain('Target 2026-12-04: overdue');
 });
-test('date-only milestone deadlines use local end-of-day; full timestamps remain exact', () => {
+test.each([
+  ['2026-12-15T22:00-03:00', 'due within 7 days'],
+  ['2026-12-16T23:59:59.999-03:00', 'due within 7 days'],
+  ['2026-12-17T00:00-03:00', 'overdue'],
+  ['2026-12-17T00:01-03:00', 'overdue'],
+])('UTC-midnight milestone is %s: %s', (clock, reason) => {
+  const s = structuredClone(snapshot);
+  const dueOn = '2026-12-16T00:00:00Z';
+  s.items = [{...s.items[0]!,target:null,milestone:{title:'December milestone',dueOn}}];
+  expect(milestonesAtRisk(s,new Date(clock))).toMatchObject([{
+    title:'December milestone',reasons:[`milestone dueOn ${dueOn}: ${reason}`],
+  }]);
+});
+test('Target wins a milestone deadline tie across items even when the first has no Target', () => {
+  const s = structuredClone(snapshot);
+  const milestone = {title:'December milestone',dueOn:'2026-12-16T00:00:00Z'};
+  s.items = [
+    {...s.items[0]!,id:'without-target',target:null,milestone},
+    {...s.items[0]!,id:'with-target',target:'2026-12-16',milestone},
+  ];
+  expect(milestonesAtRisk(s,new Date('2026-12-15T22:00-03:00'))).toMatchObject([{
+    title:'December milestone',targetDate:'2026-12-16',deadlineKind:'target',
+  }]);
+});
+test('date-only milestone deadlines use local end-of-day; non-midnight timestamps remain exact', () => {
   const s = structuredClone(snapshot); s.statusUpdates = [];
   s.items = [{...s.items[0]!,target:null,milestone:{title:'dated',dueOn:'2026-12-05'}}];
   expect(milestonesAtRisk(s,now)[0]?.reasons).toContain('milestone dueOn 2026-12-05: due within 7 days');
-  s.items[0]!.milestone!.dueOn = '2026-12-05T00:00:00Z';
-  expect(milestonesAtRisk(s,now)[0]?.reasons).toContain('milestone dueOn 2026-12-05T00:00:00Z: overdue');
+  s.items[0]!.milestone!.dueOn = '2026-12-05T01:00:00Z';
+  expect(milestonesAtRisk(s,now)[0]?.reasons).toContain('milestone dueOn 2026-12-05T01:00:00Z: overdue');
 });
 test('orders multiple milestones by deadline including mixed date-only and exact timestamps', () => {
   const s = structuredClone(snapshot); s.statusUpdates = [];
@@ -105,9 +129,13 @@ test('orders stuck items by Status age, oldest first, to the minute', () => {
     {id:'10.30',days:10},{id:'10.0',days:10},{id:'8.0',days:8},{id:'7.0',days:7},
   ]);
 });
-test('deadline helper maps date-only values to Sao Paulo end-of-day and preserves ISO instants', () => {
-  expect(deadlineTime('2026-12-05')).toBe(Date.parse('2026-12-06T02:59:59.999Z'));
-  expect(deadlineTime('2026-12-05T10:15:00Z')).toBe(Date.parse('2026-12-05T10:15:00Z'));
+test('deadline helper maps calendar dates to Sao Paulo end-of-day and preserves other instants', () => {
+  for (const value of ['2026-12-05','2026-12-05T00:00:00Z','2026-12-05T00:00:00.000Z','2026-12-05T00:00:00+00:00']) {
+    expect(deadlineTime(value)).toBe(Date.parse('2026-12-06T02:59:59.999Z'));
+  }
+  for (const value of ['2026-12-05T10:15:00Z','2026-12-05T00:00:00.001Z','2026-12-05T00:00:00-03:00']) {
+    expect(deadlineTime(value)).toBe(Date.parse(value));
+  }
 });
 
 test('at-risk milestones keep the kind of their earliest date without changing which are at risk', () => {
@@ -116,7 +144,7 @@ test('at-risk milestones keep the kind of their earliest date without changing w
     title:m.title,targetDate:m.targetDate,deadlineKind:m.deadlineKind,reasons:m.reasons,
   }));
   expect(describe(s)).toEqual([{
-    title:expected.risk.title,targetDate:expected.risk.targetDate,deadlineKind:'dueOn',
+    title:expected.risk.title,targetDate:'2026-12-11',deadlineKind:'target',
     reasons:[
       'Target 2026-12-11: due within 7 days',
       'milestone dueOn 2026-12-11T00:00:00Z: due within 7 days',
