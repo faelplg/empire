@@ -123,6 +123,23 @@ test('AC1: fixture answers say what needs Rafael and what is broken', () => {
   expect(calm.map(a => [a.sentence, a.status])).toEqual([['Nothing needs you now', 'ok'], ['Nothing is broken', 'ok']]);
 });
 
+test('AC1: with no PRs and a failed Demerzel read, the answer is unknown, never "Nothing needs you now"', () => {
+  const quiet = { ...snapshot, prs: [] };
+  const needs = (panel: DemerzelPanel) => buildAnswers(buildModules(buildOverview(quiet, now, panel), now))[0];
+  for (const panel of [{ kind: 'unavailable' } as DemerzelPanel,
+    { kind: 'read', readAt: now.toISOString(), projects: [toProjectStatus('faelplg/radiant', { kind: 'timeout' })] } as DemerzelPanel]) {
+    expect(needs(panel)).toEqual({ question: 'What needs you now?', sentence: 'Unknown, the Demerzel read failed', status: 'nodata',
+      target: 'demerzel', line: 'No PR waiting, but Demerzel status could not be read.' });
+  }
+  // Part of the Demerzel read failed and nothing that was read needs attention.
+  const quietTasks = { ...statusFixture, tasks: statusFixture.tasks.filter(t => t.id === 'TC-0007.1') };
+  const partial = needs({ kind: 'read', readAt: now.toISOString(), projects: [
+    toProjectStatus('faelplg/radiant', { kind: 'exited', code: 0, stdout: JSON.stringify(quietTasks) }), toProjectStatus('faelplg/aikm', { kind: 'timeout' })] });
+  expect(partial).toMatchObject({ sentence: 'Unknown, the Demerzel read partly failed', status: 'nodata' });
+  const html = render(quiet, { kind: 'unavailable' });
+  expect(text(html)).not.toContain('Nothing needs you');
+});
+
 test('AC2: height is bounded by the cap: at most 3 items with one meta line each, whatever the data', () => {
   const html = render(stressSnapshot(now));
   expect(cards(html).map(c => c.id).toSorted()).toEqual(['ci', 'demerzel', 'risk', 'stuck', 'waiting']);

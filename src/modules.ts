@@ -232,9 +232,14 @@ export function buildAnswers(modules: Module[]): [Answer, Answer] {
     const others = needs.slice(1).map(m => `${m.title}: ${m.headline}`);
     first = { question: 'What needs you now?', sentence: top.answer ?? top.headline, status: 'attention', target: top.id,
       line: [top.answerLine ?? (top.items[0] ? `First: ${top.items[0].label}.` : ''), others.length ? `Also: ${others.join('; ')}.` : ''].filter(Boolean).join(' ') };
-  } else if (waitingModule?.status === 'nodata') {
-    first = { question: 'What needs you now?', sentence: 'Unknown, the PR read failed', status: 'nodata', target: 'waiting',
-      line: 'Empire shows no number it could not read.' };
+  } else if (waitingModule?.status === 'nodata' || byId('demerzel')?.status === 'nodata') {
+    // A source of what needs you could not be read, so "nothing" cannot be claimed.
+    const demerzelModule = byId('demerzel');
+    const failedReads = [...(waitingModule?.status === 'nodata' ? ['PR'] : []), ...(demerzelModule?.status === 'nodata' ? ['Demerzel'] : [])];
+    const whole = demerzelModule?.status !== 'nodata' || demerzelModule.headline === 'Status read failed';
+    first = { question: 'What needs you now?', status: 'nodata', target: waitingModule?.status === 'nodata' ? 'waiting' : 'demerzel',
+      sentence: `Unknown, the ${failedReads.join(' and ')} read${failedReads.length > 1 ? 's' : ''} ${whole ? '' : 'partly '}failed`,
+      line: waitingModule?.status === 'nodata' ? 'Empire shows no number it could not read.' : `No PR waiting, but Demerzel status could not be read${whole ? '' : ' in full'}.` };
   } else {
     first = { question: 'What needs you now?', sentence: 'Nothing needs you now', status: 'ok', target: waitingModule?.id ?? modules[0]!.id,
       line: 'No PR waiting and no task that needs attention.' };
