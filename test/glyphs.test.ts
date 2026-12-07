@@ -1,6 +1,6 @@
 // Meaning is never color alone (WCAG 1.4.1, Cdo slice 1 criterion 3).
 import { test, expect } from 'bun:test';
-import { STATES, STATE_ORDER, HARNESS_STATES, HARNESS_ORDER, glyph, harnessGlyph, queueMarker } from '../src/ui/states';
+import { STATES, STATE_ORDER, HARNESS_STATES, HARNESS_ORDER, NODATA, NODATA_SHAPE, glyph, harnessGlyph, queueMarker, nodataGlyph } from '../src/ui/states';
 import { canonicalGeometry } from './support/geometry';
 import { renderOverviewPage, stateBadge, harnessBadge } from '../src/ui/render';
 import { buildOverview } from '../src/overview';
@@ -109,6 +109,28 @@ test('eight harness states, each with a unique word and a glyph unlike every del
 test('under grey, protanopia and deuteranopia harness glyphs stay visible at 3:1 on every surface', () => {
   for (const theme of ['light', 'dark'] as Theme[]) for (const matrix of Object.values(MATRICES)) for (const key of HARNESS_ORDER) {
     const color = simulate(rgb(token(tokens, HARNESS_STATES[key].token, theme)), matrix);
+    for (const surface of ['--ft-bg', '--ft-bg-raised', '--ft-bg-sunken']) {
+      expect(contrast(color, simulate(rgb(token(tokens, surface, theme)), matrix))).toBeGreaterThanOrEqual(3);
+    }
+  }
+});
+
+// Module nodata (issue #3): a dashed ring, but its own shape and word, never a
+// delivery or harness glyph or the queue marker with another meaning.
+test('the nodata glyph and word are unique among delivery, harness and queue glyphs', () => {
+  const shape = canonicalGeometry(nodataGlyph());
+  expect(canonicalGeometry(NODATA_SHAPE)).toBe(shape);
+  const taken = [...STATE_ORDER.map(k => STATES[k].shape), ...HARNESS_ORDER.map(k => HARNESS_STATES[k].shape), queueMarker()].map(canonicalGeometry);
+  expect(taken).not.toContain(shape);
+  expect(NODATA_SHAPE).toContain('stroke-dasharray');
+  const words = [...STATE_ORDER.map(k => STATES[k].word), ...HARNESS_ORDER.map(k => HARNESS_STATES[k].word), 'Next', 'Backlog', 'No status', 'OK'];
+  expect(words).not.toContain(NODATA.word);
+  expect(nodataGlyph()).toContain('aria-hidden="true"');
+});
+
+test('under grey, protanopia and deuteranopia the nodata glyph stays visible at 3:1 on every surface', () => {
+  for (const theme of ['light', 'dark'] as Theme[]) for (const matrix of Object.values(MATRICES)) {
+    const color = simulate(rgb(token(tokens, NODATA.token, theme)), matrix);
     for (const surface of ['--ft-bg', '--ft-bg-raised', '--ft-bg-sunken']) {
       expect(contrast(color, simulate(rgb(token(tokens, surface, theme)), matrix))).toBeGreaterThanOrEqual(3);
     }

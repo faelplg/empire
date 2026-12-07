@@ -121,3 +121,9 @@ test('harness states (U7) take their color from the token their contrast is test
   const color = rules.filter(r => r.selectors.includes('.state--harness')).map(r => r.decls.get('color')).at(-1);
   for (const key of HARNESS_ORDER) expect(color).toBe(`var(${HARNESS_STATES[key].token})`);
 });
+
+test('the module nodata state (issue #3) takes its color from the token its contrast is tested with', async () => {
+  const { NODATA } = await import('../src/ui/states');
+  const color = rules.filter(r => r.selectors.includes('.state--nodata')).map(r => r.decls.get('color')).at(-1);
+  expect(color).toBe(`var(${NODATA.token})`);
+});

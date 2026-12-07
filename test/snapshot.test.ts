@@ -5,7 +5,8 @@ test('accepts complete offline snapshot', () => expect<unknown>(schema.parseSnap
 test('rejects incomplete snapshot and nested records', () => {
   for (const key of Object.keys(fixture)) { const s: any = structuredClone(fixture); delete s[key]; expect(() => schema.parseSnapshot(s)).toThrow(); }
   for (const section of ['items','statusUpdates','prs','ci'] as const) {
-    for (const key of Object.keys(fixture[section][0]!)) {
+    // status_changed_at is the one item field that may be left out: absent means null (see below).
+    for (const key of Object.keys(fixture[section][0]!).filter(k => k !== 'status_changed_at')) {
       const s: any = structuredClone(fixture); delete s[section][0][key]; expect(() => schema.parseSnapshot(s)).toThrow();
     }
   }
@@ -23,4 +24,10 @@ test('rejects completed CI with a null URL or default branch', () => {
     const s = structuredClone(schema.parseSnapshot(fixture)); s.ci[0]!.status = 'completed'; s.ci[0]![field] = null;
     expect(() => schema.parseSnapshot(s)).toThrow('Incomplete CI');
   }
+});
+
+test('an item that omits status_changed_at reads as null', () => {
+  const s = structuredClone(fixture) as { items: Record<string, unknown>[] };
+  delete s.items[0]!.status_changed_at;
+  expect(schema.parseSnapshot(s).items[0]!.status_changed_at).toBeNull();
 });

@@ -38,6 +38,16 @@ export function queueMarker(): string {
   return `<svg class="glyph" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" data-shape="queue">${QUEUE_MARKER_SHAPE}</svg>`;
 }
 
+// Module status when a source could not be read (module contract: nodata, dashed
+// circle). Not a delivery state: a dashed ring around three dots (nothing read), so
+// it differs in shape from the queue marker and every other glyph, with its own word. Neutral
+// muted text color, and the word always says it.
+export const NODATA = { word: 'No data', token: '--ft-fg-muted' as const };
+export const NODATA_SHAPE = '<circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2.5 2"/><circle cx="5.25" cy="8" r="1" fill="currentColor"/><circle cx="8" cy="8" r="1" fill="currentColor"/><circle cx="10.75" cy="8" r="1" fill="currentColor"/>';
+export function nodataGlyph(): string {
+  return `<svg class="glyph" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" data-shape="nodata">${NODATA_SHAPE}</svg>`;
+}
+
 // Failed runs. action_required is left out on purpose: the run waits for a manual
 // approval and has not failed. skipped, stale and neutral are not failures either.
 const CI_RED = new Set(['failure', 'timed_out', 'cancelled', 'startup_failure']);

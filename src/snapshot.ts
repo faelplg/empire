@@ -39,6 +39,8 @@ export function parseSnapshot(value: unknown): Snapshot {
   const s = object(value); date(s.readAt);
   for (const raw of list(s.items)) {
     const i = object(raw);
+    // An item with no Status change time may omit the field; it means the same as null.
+    if (!('status_changed_at' in i)) i.status_changed_at = null;
     for (const k of ['id', 'title', 'repository', 'url']) string(i[k]);
     integer(i.number);
     if (!['OPEN','CLOSED','MERGED'].includes(String(i.state))) throw new Error('Invalid content state');

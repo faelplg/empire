@@ -200,13 +200,15 @@ test('each row has project, linked title, state word and glyph, and read-at text
     // State word plus glyph on every row, in every column.
     expect(row).toMatch(/<span class="state state--[\w-]+"><svg class="glyph"[^>]*aria-hidden="true"[^>]*>[\s\S]+?<\/svg><span class="state__word">[^<]+<\/span>/);
   }
-  // Now: stale "Em andamento" shows Stuck with days as text; "Em review" shows In review.
+  // Now: stuck "Em andamento" and "Em review" (7 days or more) show Stuck with days as text.
   const now = column(html, 'now');
-  expect(text(now)).toContain('Stuck 21 days');
+  expect(text(now).match(/Stuck 21 days/g)).toHaveLength(2);
   expect(now).toContain('data-shape="stuck"');
-  expect(text(now)).toContain('In review');
-  expect(now).toContain('data-shape="review"');
   expect(text(column(html, 'next'))).toContain('Stuck 21 days');
+  // A recent Status change on Em review shows In review with its glyph.
+  const review = page({ ...snapshot, items: snapshot.items.map(i => i.id === '1' ? { ...i, status_changed_at: '2026-12-01T12:00:00Z' } : i) });
+  expect(text(column(review, 'now'))).toContain('In review');
+  expect(column(review, 'now')).toContain('data-shape="review"');
   // Without staleness, Em andamento is In progress with its glyph.
   const fresh = page({ ...snapshot, items: snapshot.items.map(i => ({ ...i, status_changed_at: '2026-12-05T12:00:00Z' })) });
   expect(text(column(fresh, 'now'))).toContain('In progress');
