@@ -4,7 +4,7 @@
 import { startServer } from '../src/server';
 import { waitingOnRafael } from '../src/github/pr-reader';
 import type { Snapshot } from '../src/snapshot';
-import { launch, chromePath, recordedSnapshot, sampleSnapshot, type Page } from './browser';
+import { launch, chromePath, recordedSnapshot, sampleSnapshot, sampleDemerzel, type Page } from './browser';
 import { findOverlaps, COLLECT_SIBLINGS, type SiblingGroup } from './overlap';
 
 chromePath();
@@ -65,7 +65,7 @@ async function keyboard(page: Page, label: string) {
 }
 
 async function audit(name: string, snapshot: Snapshot, sample: boolean) {
-  const server = startServer({ port: 0, load: async () => snapshot, sample });
+  const server = startServer({ port: 0, load: async () => snapshot, sample, demerzel: sampleDemerzel });
   const browser = await launch();
   const { page } = browser;
   const url = `http://127.0.0.1:${server.port}/`;

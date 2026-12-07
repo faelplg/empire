@@ -6,6 +6,9 @@ import { join } from 'node:path';
 import { parseSnapshot, type Snapshot, type PullRequest } from '../src/snapshot';
 import recorded from '../fixtures/recorded-snapshot.json';
 import prFixture from '../fixtures/pr-reader.json';
+import demerzelStatus from '../fixtures/demerzel-status.json';
+import demerzelRefusal from '../fixtures/demerzel-refusal.json';
+import { toProjectStatus, type DemerzelSource } from '../src/demerzel';
 
 const DEFAULT_CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 
@@ -117,3 +120,11 @@ export function sampleSnapshot(readAt = new Date()): Snapshot {
   });
   return parseSnapshot({ ...structuredClone(recorded), readAt: readAt.toISOString(), prs });
 }
+
+// A fixture Demerzel panel for the audits and sample prints: one project with
+// every harness state, one refusal and one timeout. No Demerzel or herdr runs.
+export const sampleDemerzel: DemerzelSource = async () => ({ kind: 'read', readAt: new Date().toISOString(), projects: [
+  toProjectStatus('faelplg/radiant', { kind: 'exited', code: 1, stdout: JSON.stringify(demerzelStatus) }),
+  toProjectStatus('faelplg/aikm', { kind: 'exited', code: 2, stdout: JSON.stringify(demerzelRefusal) }),
+  toProjectStatus('faelplg/demerzel', { kind: 'timeout' }),
+] });

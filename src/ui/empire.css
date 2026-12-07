@@ -160,6 +160,24 @@ button { cursor: pointer; font-weight: 600; }
 .state--done { color: var(--empire-state-done); }
 .state--none, .state--queue { color: var(--ft-fg-muted); font-weight: 400; }
 .legend__note { color: var(--ft-fg-muted); }
+/* Harness states from Demerzel: agent states, not delivery states, so body text color only. */
+.state--harness { color: var(--ft-fg); }
+
+/* Demerzel tasks (U7), read only. */
+.demerzel__project { display: flex; flex-direction: column; gap: var(--ft-space-1); }
+.demerzel__tasks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ft-space-2);
+  padding-left: var(--ft-space-3);
+  border-left: 1px solid var(--ft-line);
+}
+.demerzel__row { display: flex; flex-direction: column; }
+.demerzel__meta, .demerzel__state { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--ft-space-2); }
+.demerzel__task { font-family: var(--ft-font-mono); font-size: 0.8125rem; }
+.demerzel__harness { font-family: var(--ft-font-mono); font-size: 0.8125rem; color: var(--ft-fg-muted); }
+.demerzel__attention { font-weight: 600; }
+.demerzel__summary, .demerzel__note { color: var(--ft-fg-muted); }
 
 .risk, .wave { display: flex; flex-direction: column; gap: var(--ft-space-3); }
 .milestones { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--ft-space-3); }

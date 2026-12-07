@@ -386,7 +386,7 @@ test('a failed refresh after a good read shows the error page, not stale or part
 });
 
 test('real loopback server serves the overview and stylesheet', async () => {
-  const server = startServer({ port: 0, load: async () => snapshot });
+  const server = startServer({ port: 0, load: async () => snapshot, demerzel: null });
   try {
     const base = `http://127.0.0.1:${server.port}`;
     const html = await (await fetch(`${base}/`)).text();

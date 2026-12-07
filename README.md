@@ -28,6 +28,29 @@ columns and the Health panel. Times are Brasilia time.
   Filters apply to the Now / Next / Later rows only, never to the band.
 - Refresh: the Refresh link opens `/?refresh=1`, which rereads GitHub.
 
+## Health panel and Demerzel
+
+The Health panel shows CI on each default branch, the Demerzel tasks, and the
+bot routines. Data without a verified source, such as the bot routines or a CI
+read that failed, carries the text badge "source not confirmed".
+
+Demerzel tasks are read only. For each board repository whose checkout is at
+`~/workspaces/github/<owner>/<name>` (set `EMPIRE_CHECKOUTS_ROOT` to change the
+root) and has a Demerzel registry (`$XDG_STATE_HOME/demerzel`, else
+`~/.local/state/demerzel`, keyed the way Demerzel keys it), Empire runs
+`demerzel status --all --json` in that checkout, with a 3 second timeout
+(set `EMPIRE_DEMERZEL_BIN` to use another binary). This runs with each snapshot
+read, so Refresh rereads it too. The panel lists the open tasks, those needing
+attention first, each with its harness state as a word and a glyph (Working,
+Blocked, Idle, Unknown, Lost, Launching, Interrupted, Launch failed) and
+"needs attention" in text when Demerzel's attention rule applies. Closed tasks
+are only counted.
+
+Empire never runs any other Demerzel command, never dispatches, opens a pane or
+talks to herdr, and the block has no controls. When there is no registry, the
+command is missing or refused, it times out, or its output cannot be read, the
+block says so in text and the rest of the overview loads as usual.
+
 Delivery-state colors are temporary values in `src/ui/tokens.css` until the
 fael.tech delivery-state tokens land on design-systems main (AC10, faelplg/design-systems#103).
 
@@ -47,6 +70,9 @@ computed from `src/ui/tokens.css` (`test/contrast.test.ts`), unique state words
 and glyphs under grey, protanopia and deuteranopia simulation
 (`test/glyphs.test.ts`), and the static CSS rules for targets, focus, motion
 and fluid layout (`test/css.test.ts`).
+`test/demerzel-panel.test.ts` covers the Demerzel panel with fixtures in
+`fixtures/demerzel-*.json` and throwaway scripts, never a live Demerzel or herdr:
+the fixture read, every absence path, and that Empire only ever runs the status read.
 
 ## Audits
 

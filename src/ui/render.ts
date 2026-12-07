@@ -1,7 +1,8 @@
 // Server-rendered overview (Cdo slice 1). Pure functions, no client JavaScript.
-import type { buildOverview } from '../overview';
+import { formatReadAt, type buildOverview } from '../overview';
 import type { BoardItem, PullRequest } from '../snapshot';
-import { STATES, STATE_ORDER, glyph, queueMarker, ciState, type StateKey } from './states';
+import type { DemerzelPanel, DemerzelTask, ProjectStatus } from '../demerzel';
+import { STATES, STATE_ORDER, HARNESS_STATES, glyph, harnessGlyph, queueMarker, ciState, type StateKey, type HarnessKey } from './states';
 
 export type Overview = ReturnType<typeof buildOverview>;
 export interface Filters { repository: string | null; frente: string | null }
@@ -38,6 +39,11 @@ export function brasiliaDay(timestamp: string): string {
 export function stateBadge(key: StateKey, detail = '', word: string = STATES[key].word): string {
   const extra = detail ? ` <span class="state__detail">${escapeHtml(detail)}</span>` : '';
   return `<span class="state state--${key}">${glyph(key)}<span class="state__word">${escapeHtml(word)}</span>${extra}</span>`;
+}
+
+export function harnessBadge(key: HarnessKey, detail = ''): string {
+  const extra = detail ? ` <span class="state__detail">${escapeHtml(detail)}</span>` : '';
+  return `<span class="state state--harness">${harnessGlyph(key)}<span class="state__word">${escapeHtml(HARNESS_STATES[key].word)}</span>${extra}</span>`;
 }
 
 function document(body: string, title = TITLE): string {
@@ -192,6 +198,41 @@ ${column('later', 'Later', 'Other open items', model.later)}
 </section>`;
 }
 
+// U7: Demerzel tasks, read only. Every way the read can fail is said in text, and
+// nothing here is a control: no link, form or button reaches Demerzel or a harness.
+const DEMERZEL_ABSENT: Record<Exclude<ProjectStatus['outcome'], 'read' | 'refused'>, string> = {
+  'missing-command': 'not read: the demerzel command was not found on this Mac.',
+  timeout: 'not read: Demerzel did not answer in time.',
+  'bad-output': 'not read: Demerzel answered with output Empire could not read.',
+  failed: 'not read: the demerzel status command failed.',
+};
+function demerzelTask(task: DemerzelTask): string {
+  const detail = task.state === 'idle' ? (task.report === 'present' ? 'report ready' : 'no report') : '';
+  const attention = task.attention ? ' <span class="demerzel__attention">needs attention</span>' : '';
+  return `<li class="demerzel__row"><span class="demerzel__meta"><span class="demerzel__task">${escapeHtml(task.id)}</span> <span class="demerzel__harness">${escapeHtml(task.harness)}</span></span>
+<span class="demerzel__state">${harnessBadge(task.state, detail)}${attention}</span></li>`;
+}
+function demerzelProject(p: ProjectStatus): string {
+  const name = `<span class="health__repo">${escapeHtml(shortName(p.repository))}</span>`;
+  if (p.outcome === 'refused') return `<li class="health__row">${name} <span class="demerzel__note">not read: Demerzel refused the status read (${escapeHtml(p.refusal)}).</span></li>`;
+  if (p.outcome !== 'read') return `<li class="health__row">${name} <span class="demerzel__note">${DEMERZEL_ABSENT[p.outcome]}</span></li>`;
+  const attention = p.tasks.filter(t => t.attention).length;
+  const summary = [plural(p.tasks.length, 'open task'), ...(attention ? [`${attention} need${attention === 1 ? 's' : ''} attention`] : []),
+    ...(p.closed ? [`${p.closed} closed`] : [])].join(', ');
+  const tasks = p.tasks.length
+    ? `\n<ul class="demerzel__tasks" aria-label="${escapeHtml(shortName(p.repository))} tasks">${p.tasks.map(demerzelTask).join('\n')}</ul>` : '';
+  return `<li class="demerzel__project"><p class="health__row">${name} <span class="demerzel__summary">${summary}</span></p>${tasks}</li>`;
+}
+export function demerzelBlock(panel: DemerzelPanel | null): string {
+  if (!panel) return '';
+  const head = '<h3>Demerzel tasks</h3>';
+  if (panel.kind === 'no-registry') return `${head}\n<p class="demerzel__note">No Demerzel registry for the board's repositories on this Mac, so no task is shown.</p>`;
+  if (panel.kind === 'unavailable') return `${head}\n<p class="demerzel__note">Demerzel status could not be read, so no task is shown.</p>`;
+  return `${head}
+<p class="health__read">${escapeHtml(formatReadAt(new Date(panel.readAt)))} from demerzel status</p>
+<ul class="health__list demerzel">${panel.projects.map(demerzelProject).join('\n')}</ul>`;
+}
+
 function health(model: Overview): string {
   const ci = model.health.map(h => {
     const key = ciState(h.conclusion);
@@ -212,6 +253,7 @@ function health(model: Overview): string {
 <p class="health__read">${escapeHtml(model.readAt)}</p>
 <h3>CI on the default branch</h3>
 ${ci ? `<ul class="health__list">${ci}</ul>` : '<p class="empty">No repository read.</p>'}
+${demerzelBlock(model.demerzel)}
 <h3>Bots</h3>
 <ul class="health__list"><li class="health__row"><span class="health__repo">Bot routines</span> ${NOT_CONFIRMED}</li></ul>
 <h3>State legend</h3>

@@ -21,7 +21,7 @@ test('every write method returns 405 without reading data', async () => {
   expect(calls).toBe(0);
 });
 test('serves real loopback HTTP snapshot, overview, health and HEAD', async () => {
-  const server = startServer({port:0,load:async () => snapshot});
+  const server = startServer({port:0,load:async () => snapshot,demerzel:null});
   try {
     const base = `http://127.0.0.1:${server.port}`;
     expect(await (await fetch(`${base}/api/snapshot`)).json()).toEqual(raw);
@@ -75,7 +75,7 @@ test('slow snapshot routes survive a one-second idle timeout and share startup r
   // longer request too so the regression detects real socket closure.
   await Promise.all([2500,6500].map(async delay => {
     let calls = 0;
-    const server = startServer({port:0,idleTimeout:1,load:async () => {
+    const server = startServer({port:0,idleTimeout:1,demerzel:null,load:async () => {
       calls++; await Bun.sleep(delay); return snapshot;
     }});
     try {
@@ -92,7 +92,7 @@ test('slow snapshot routes survive a one-second idle timeout and share startup r
 test('warms the cache immediately and a request shares the pending startup read', async () => {
   let calls = 0;
   const pending = Promise.withResolvers<typeof snapshot>();
-  const server = startServer({port:0,load:() => { calls++; return pending.promise; }});
+  const server = startServer({port:0,demerzel:null,load:() => { calls++; return pending.promise; }});
   try {
     expect(calls).toBe(1);
     const response = fetch(`http://127.0.0.1:${server.port}/api/snapshot`);
@@ -107,7 +107,7 @@ test('startup read failure logs only a safe message and the next request retries
   const logged = Promise.withResolvers<void>();
   const messages: unknown[][] = [];
   const logger = spyOn(console,'error').mockImplementation((...args) => { messages.push(args); logged.resolve(); });
-  const server = startServer({port:0,load:async () => {
+  const server = startServer({port:0,demerzel:null,load:async () => {
     calls++; if (calls === 1) throw new Error('private upstream detail'); return snapshot;
   }});
   try {

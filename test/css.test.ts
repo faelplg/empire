@@ -115,3 +115,9 @@ test('colors come only from custom properties; the layout stylesheet has no lite
     }
   }
 });
+
+test('harness states (U7) take their color from the token their contrast is tested with', async () => {
+  const { HARNESS_STATES, HARNESS_ORDER } = await import('../src/ui/states');
+  const color = rules.filter(r => r.selectors.includes('.state--harness')).map(r => r.decls.get('color')).at(-1);
+  for (const key of HARNESS_ORDER) expect(color).toBe(`var(${HARNESS_STATES[key].token})`);
+});
